@@ -39,15 +39,18 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   So even someone who got into this repository couldn't push a program of their own, or an older one.
 - **Turning it off.** Automatic updates can be turned off in the tray menu.
 
-## Building a release
+## Releases
 
-```powershell
-dotnet publish src -c Release -o out
-node tools/sign-release.mjs out 0.1.1 <path to the private key>
-out\CalloutsHelper.exe --verify-release out
-```
+1. Raise `<Version>` in `src/CalloutsHelper.csproj`, commit, and push a tag such as `v0.1.1`.
+2. The [release workflow](.github/workflows/release.yml) builds the program on GitHub and has it signed through SignPath. It then puts the signed program in a draft release.
+3. On callouts.io's build machine, `tools/publish-release.ps1 -Tag v0.1.1 -Key <the update key>` does the rest:
+   - checks the Windows signature;
+   - signs the update description (`CalloutsHelper.json`) with the update key, which never leaves that machine;
+   - uploads it and publishes the release.
 
-Bump `<Version>` in `src/CalloutsHelper.csproj` first. Upload `CalloutsHelper.exe`, `CalloutsHelper.json` and `CalloutsHelper.json.sig` to a GitHub release tagged `v0.1.1`. The private key stays on the build machine and is never committed.
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## The site's side
 
@@ -63,3 +66,7 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `GET /v1/status` | Whether each game is running |
 
 `GET /v1/hello` and `POST /v1/pair` work without a key.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).

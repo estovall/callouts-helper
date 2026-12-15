@@ -1,0 +1,54 @@
+# Builds Callouts Helper from a version tag, has it signed through SignPath (once the project is set up there), and puts it
+# in a draft release. The draft is published from callouts.io's build machine after the update description is signed with
+# the update key (tools/publish-release.ps1), which never leaves that machine.
+#
+# SignPath setup (repository settings): variable SIGNPATH_ORGANIZATION_ID, secret SIGNPATH_API_TOKEN. Project slug
+# "callouts-helper", signing policy "release-signing". Without them the draft carries the unsigned program.
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: The tag matches the version in the project
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/CalloutsHelper.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME but the project says $v" }
+      - name: Build
+        run: dotnet publish src -c Release -o out
+      - name: Keep the unsigned program
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: CalloutsHelper-unsigned
+          path: out/CalloutsHelper.exe
+          if-no-files-found: error
+      - name: Sign through SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: callouts-helper
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = if (Test-Path signed/CalloutsHelper.exe) { "signed/CalloutsHelper.exe" } else { "out/CalloutsHelper.exe" }
+          $v = $env:GITHUB_REF_NAME.TrimStart("v")
+          gh release create $env:GITHUB_REF_NAME $exe --draft --title "Callouts Helper $v" --notes "Callouts Helper $v. Free code signing provided by SignPath.io, certificate by SignPath Foundation."
