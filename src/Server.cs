@@ -142,7 +142,7 @@ public static class Server
             try
             {
                 var yes = await Task.Run(() => Ui.Ask(
-                    "callouts.io wants to use Callouts Helper in this browser.\n\nIt lets the site read Bodycam's loadout, drone and settings files on this PC, and change them when you press a button on the site. A copy of each file is kept before every change.\n\nAllow it?"));
+                    "callouts.io wants to use Callouts Helper in this browser.\n\nIt lets the site read Bodycam's loadout, drone and settings files on this PC, and change them when you press a button on the site. A copy of each file is kept before every change.\n\nIt also lets the site start Bodycam through Steam, join a lobby you choose, and restart the game to put a change in.\n\nAllow it?"));
                 if (!yes) { pairRefusedUntil = DateTime.UtcNow.AddMinutes(1); await Err(s, q, 403, "Not allowed in Callouts Helper.", "refused"); return; }
                 await Json(s, q, 200, new JsonObject { ["token"] = Settings.NewToken() });
                 Log.Write("a browser was allowed");
@@ -167,6 +167,28 @@ public static class Server
         {
             var a = new JsonObject(); foreach (var g in Games.All) a[g.Id] = Store.IsRunning(g);
             await Json(s, q, 200, new JsonObject { ["running"] = a }); return;
+        }
+
+        // starting, joining and restarting a game (through Steam; see Play.cs)
+        if ((q.Path == "/v1/launch" || q.Path == "/v1/join" || q.Path == "/v1/restart") && q.Method == "POST")
+        {
+            var pg = Games.Get(q.Query.GetValueOrDefault("game"));
+            if (pg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
+            if (q.Path == "/v1/launch")
+            {
+                var already = Store.IsRunning(pg); if (!already) Play.Launch(pg);
+                await Json(s, q, 200, new JsonObject { ["done"] = true, ["already"] = already }); return;
+            }
+            if (q.Path == "/v1/join")
+            {
+                var url = q.Query.GetValueOrDefault("url") ?? "";
+                if (!Play.JoinOk(pg, url)) { await Err(s, q, 400, $"That is not a {pg.Name} lobby.", "bad"); return; }
+                Play.Join(pg, url); await Json(s, q, 200, new JsonObject { ["done"] = true }); return;
+            }
+            // restart: only to put in a change that waits for the game to close
+            if (!pg.Files.Any(f => Store.PendingOf(pg, f) != null)) { await Err(s, q, 409, "No change is waiting for the game.", "nothing"); return; }
+            if (!Play.Restart(pg)) { await Err(s, q, 409, $"{pg.Name} is already restarting.", "busy"); return; }
+            await Json(s, q, 202, new JsonObject { ["done"] = false, ["restarting"] = true }); return;
         }
 
         var game = Games.Get(q.Query.GetValueOrDefault("game")); var file = game?.File(q.Query.GetValueOrDefault("name") ?? "");

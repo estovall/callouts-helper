@@ -27,6 +27,9 @@ public static class Store
     static string PendDir => Path.Combine(App.DataDir, "pending");
     static string PendPath(GameDef g, FileDef f) => Path.Combine(PendDir, g.Id + "__" + f.Name);
 
+    public static void Changed() => Bump();
+    // (a restart: the game has just closed; the running flag is brought up to date first, the tick may not have seen it yet)
+    public static void ApplyPendingNow(GameDef g) { lock (Gate) running[g.Id] = g.Running(); Bump(); ApplyPending(g); }
     static void Bump() { Interlocked.Increment(ref rev); lock (waiters) { foreach (var w in waiters) w.TrySetResult(true); waiters.Clear(); } }
     static readonly List<TaskCompletionSource<bool>> waiters = new();
 
@@ -223,6 +226,6 @@ public static class Store
                 ["pending"] = PendingOf(g, f) != null, ["versions"] = History(g, f).Count,
             });
         }
-        return new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["running"] = IsRunning(g), ["found"] = Directory.Exists(g.Root), ["files"] = files };
+        return new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["running"] = IsRunning(g), ["play"] = Play.StateOf(g), ["steamApp"] = g.SteamApp, ["found"] = Directory.Exists(g.Root), ["files"] = files };
     }
 }

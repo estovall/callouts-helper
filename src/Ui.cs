@@ -70,7 +70,13 @@ public static class Ui
         var m = CreatePopupMenu();
         void Item(uint id, string text, bool on = true, bool check = false) => AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED) | (check ? MF_CHECKED : 0), (UIntPtr)id, text);
         Item(0, $"{App.Name} {App.Version}", false);
-        foreach (var g in Games.All) Item(0, $"{g.Name}: {(Store.IsRunning(g) ? "running" : "closed")}", false);
+        for (var i = 0; i < Games.All.Length; i++)
+        {
+            var g = Games.All[i]; var on = Store.IsRunning(g); var waits = g.Files.Any(f => Store.PendingOf(g, f) != null);
+            Item(0, $"{g.Name}: {(on ? "running" : "closed")}{(waits ? ", a change waits for it to close" : "")}", false);
+            if (!on) Item((uint)(100 + i), $"Start {g.Name}", Play.StateOf(g).Length == 0);
+            else if (waits) Item((uint)(200 + i), $"Restart {g.Name} to put the change in", Play.StateOf(g).Length == 0);
+        }
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
         Item(1, "Open my loadouts on callouts.io");
         Item(2, "Undo the last change from callouts.io…", LastSiteChange() != null);
@@ -97,6 +103,11 @@ public static class Ui
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
+            case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
+            case >= 200 and < 300 when id - 200 < Games.All.Length:
+                var rg = Games.All[id - 200];
+                if (Ask($"Restart {rg.Name} now? It closes the way its X button closes it, the change goes in, and Steam starts it again. If you are in a match, you leave it.")) Play.Restart(rg);
+                break;
         }
     }
 

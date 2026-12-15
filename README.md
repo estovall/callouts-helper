@@ -17,7 +17,9 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - It listens on 127.0.0.1 (ports 47615 to 47617) and refuses pages from any other site.
   - It refuses requests sent under any name other than 127.0.0.1 or localhost.
   - The first time, the player confirms in the helper's own window. That browser then gets a key; only a hash of the key is kept.
-- **Never touches the running game.** No reading of game memory, no injecting. It only checks whether `Bodycam.exe` is in the list of running programs. Bodycam uses Easy Anti-Cheat; the helper does what a player does by hand with the save files.
+- **Starts games and joins lobbies through Steam.** It gives Steam the same `steam://` address the Play button or a lobby invite uses (`steam://rungameid/2406770`, `steam://joinlobby/2406770/...`), so Steam starts the game its normal way, Easy Anti-Cheat included. Only lobbies of the game asked for are accepted.
+- **Restarts the game to put a change in, only when the player asks.** It sends the game's window the message its X button sends, waits for the game to close (it never ends the process), makes the waiting change, and has Steam start the game again. If the game has not closed after 25 seconds, it says so and the change goes in whenever the player quits.
+- **Never touches the running game.** No reading of game memory, no injecting. It only looks at the list of running programs and windows. Bodycam uses Easy Anti-Cheat; the helper does what a player does by hand with the save files and the Steam library.
 - **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself only contacts GitHub, to look for updates.
 
 ## Installing and removing
@@ -64,6 +66,9 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `GET /v1/wait?rev=` | Returns when anything changes |
 | `GET /v1/history`, `GET /v1/version`, `POST /v1/restore` | Earlier versions |
 | `GET /v1/status` | Whether each game is running |
+| `POST /v1/launch?game=` | Starts the game through Steam (nothing if it is running) |
+| `POST /v1/join?game=&url=steam://joinlobby/...` | Joins that lobby through Steam |
+| `POST /v1/restart?game=` | Closes the game, puts in the change that waits for it, starts it again (only when a change waits) |
 
 `GET /v1/hello` and `POST /v1/pair` work without a key.
 

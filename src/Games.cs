@@ -5,7 +5,7 @@ namespace CalloutsHelper;
 //
 // Kinds: "gvas" is an Unreal Engine save (starts with the bytes "GVAS"); "ini" is a text settings file.
 public sealed record FileDef(string Name, string Kind, int MaxBytes, string[] Paths);
-public sealed record GameDef(string Id, string Name, string[] Processes, string Root, FileDef[] Files)
+public sealed record GameDef(string Id, string Name, uint SteamApp, string[] Processes, string Root, FileDef[] Files)
 {
     public FileDef? File(string name) => Files.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -44,7 +44,7 @@ public static class Games
 
     public static readonly GameDef[] All =
     {
-        new("bodycam", "Bodycam", new[] { "Bodycam-Win64-Shipping", "Bodycam" }, RootOf("bodycam", Path.Combine(Local, "Bodycam", "Saved")), new FileDef[]
+        new("bodycam", "Bodycam", 2406770, new[] { "Bodycam-Win64-Shipping", "Bodycam" }, RootOf("bodycam", Path.Combine(Local, "Bodycam", "Saved")), new FileDef[]
         {
             new("Loadout.sav", "gvas", 4 << 20, new[] { @"SaveGames\Loadout.sav" }),                          // the game's loadouts
             new("GlobalUserSettings.sav", "gvas", 4 << 20, new[] { @"SaveGames\GlobalUserSettings.sav" }),    // drone and other settings
