@@ -11,7 +11,7 @@ public static class App
     public const string Site = "https://callouts.io";
     // The GitHub repository the updates come from (Updater.cs). Its releases must carry files signed with the key whose
     // public half is in Updater.PublicKey. Empty: no updates are looked for.
-    public const string UpdateRepo = "";
+    public const string UpdateRepo = "estovall/callouts-helper";
     public static readonly int[] Ports = { 47615, 47616, 47617 };      // the page tries these in order (the first free one is used)
 
     public static readonly string Version = typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
