@@ -49,6 +49,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $exe = if (Test-Path signed/CalloutsHelper.exe) { "signed/CalloutsHelper.exe" } else { "out/CalloutsHelper.exe" }
           $v = $env:GITHUB_REF_NAME.TrimStart("v")
-          gh release create $env:GITHUB_REF_NAME $exe --draft --title "Callouts Helper $v" --notes "Callouts Helper $v. Free code signing provided by SignPath.io, certificate by SignPath Foundation."
+          if (Test-Path signed/CalloutsHelper.exe) {
+            $exe = "signed/CalloutsHelper.exe"; $notes = "Callouts Helper $v. Free code signing provided by SignPath.io, certificate by SignPath Foundation."
+          } else {
+            $exe = "out/CalloutsHelper.exe"; $notes = "Callouts Helper $v. Test build: this program is not code signed yet, so Windows may warn that the publisher is unknown."
+          }
+          gh release create $env:GITHUB_REF_NAME $exe --draft --title "Callouts Helper $v" --notes $notes

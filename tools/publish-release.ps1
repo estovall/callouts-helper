@@ -18,7 +18,8 @@ try {
   "Windows signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
   node tools/sign-release.mjs $dir $Tag.TrimStart("v") $Key
   # (checked by the helper built on this machine, not by the downloaded program)
-  & (Join-Path $here "..\out\CalloutsHelper.exe") --verify-release $dir; if ($LASTEXITCODE -ne 0) { throw "The helper does not accept this release." }
+  $check = Start-Process (Join-Path $here "..\out\CalloutsHelper.exe") -ArgumentList "--verify-release", "`"$dir`"" -Wait -PassThru
+  if ($check.ExitCode -ne 0) { throw "The helper does not accept this release (exit $($check.ExitCode))." }
   gh release upload $Tag (Join-Path $dir "CalloutsHelper.json") (Join-Path $dir "CalloutsHelper.json.sig") --clobber
   gh release edit $Tag --draft=false --latest
   "Published $Tag."
