@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Callouts Helper: a small Windows tray program that lets callouts.io read and write a short, fixed list of a game's own
+       save and settings files (Bodycam first), keeping a copy of every version. See README.md. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>CalloutsHelper</AssemblyName>
+    <RootNamespace>CalloutsHelper</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>Callouts Helper</Product>
+    <Company>callouts.io</Company>
+    <Description>Callouts Helper</Description>
+    <ApplicationIcon>helper.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- one file, no .NET install needed on the player's PC -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebuggerSupport>false</DebuggerSupport>
+    <!-- the Start menu shortcut is made through Windows' own shell link object (Install.cs) -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+</Project>

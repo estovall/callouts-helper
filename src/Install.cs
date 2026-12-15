@@ -1,0 +1,121 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using Microsoft.Win32;
+
+namespace CalloutsHelper;
+
+// Installing for this Windows user only (no administrator rights): the program goes in %LOCALAPPDATA%\Programs\Callouts Helper,
+// with a Start menu entry, an entry in Windows' Apps list (to uninstall it), callouts:// links (so a page can start it), and,
+// if the player keeps it on, starting with Windows.
+public static class Install
+{
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CalloutsHelper";
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string ProtocolKey = @"Software\Classes\callouts";
+    static string StartMenuLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), App.Name + ".lnk");
+
+    // Run from somewhere else (the Downloads folder): offer to install, then start the installed copy.
+    public static bool FromDownload()
+    {
+        var update = File.Exists(App.InstalledExe);
+        if (!Ui.Ask(update
+            ? $"Put this Callouts Helper ({App.Version}) in place of the one installed?"
+            : "Install Callouts Helper?\n\nIt lets callouts.io put loadouts and drone settings into Bodycam with one click, and show the game's own ones without picking files.\n\nIt only reads and changes Bodycam's loadout, drone and settings files, keeps a copy before every change, and only answers callouts.io. It sits by the clock and starts with Windows (you can turn that off).")) return false;
+        try
+        {
+            Program.StopOther();
+            Directory.CreateDirectory(App.InstallDir);
+            for (var i = 0; ; i++)
+            {
+                try { File.Copy(App.Exe, App.InstalledExe, true); break; }
+                catch (IOException) when (i < 20) { Thread.Sleep(250); }       // (the old one is closing)
+            }
+            Register();
+            Process.Start(new ProcessStartInfo(App.InstalledExe, "--installed") { UseShellExecute = false })?.Dispose();
+            return true;
+        }
+        catch (Exception e) { Log.Write("install: " + e.Message); Ui.Tell("Callouts Helper could not be installed: " + e.Message, true); return false; }
+    }
+
+    static void Register()
+    {
+        WriteUninstallEntry(App.Version);
+        using (var k = Registry.CurrentUser.CreateSubKey(ProtocolKey))
+        {
+            k.SetValue("", "URL:Callouts Helper"); k.SetValue("URL Protocol", "");
+            using (var ic = k.CreateSubKey("DefaultIcon")) ic.SetValue("", $"\"{App.InstalledExe}\",0");
+            using var c = k.CreateSubKey(@"shell\open\command"); c.SetValue("", $"\"{App.InstalledExe}\" \"%1\"");
+        }
+        SetStartWithWindows(Settings.StartWithWindows);
+        try { MakeShortcut(StartMenuLink, App.InstalledExe, App.Name); } catch (Exception e) { Log.Write("shortcut: " + e.Message); }
+    }
+
+    public static void WriteUninstallEntry(string version)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(UninstallKey);
+        k.SetValue("DisplayName", App.Name); k.SetValue("DisplayVersion", version); k.SetValue("Publisher", "callouts.io");
+        k.SetValue("DisplayIcon", $"\"{App.InstalledExe}\",0"); k.SetValue("InstallLocation", App.InstallDir);
+        k.SetValue("UninstallString", $"\"{App.InstalledExe}\" --uninstall"); k.SetValue("URLInfoAbout", App.Site);
+        k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        try { k.SetValue("EstimatedSize", (int)(new FileInfo(App.InstalledExe).Length / 1024), RegistryValueKind.DWord); } catch { }
+    }
+
+    public static void SetStartWithWindows(bool on)
+    {
+        if (!App.IsInstalledCopy && !File.Exists(App.InstalledExe)) return;
+        using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (on) k.SetValue("CalloutsHelper", $"\"{App.InstalledExe}\" --background"); else k.DeleteValue("CalloutsHelper", false);
+    }
+
+    public static void UninstallAsk()
+    {
+        if (!Ui.Ask("Uninstall Callouts Helper?\n\ncallouts.io goes back to showing the steps for moving the files yourself.")) return;
+        var keep = Ui.Ask("Keep the copies of the game's files it kept (so you can still go back to them by hand)?\n\nYes: keep them.  No: delete them too.");
+        Uninstall(keep);
+    }
+
+    public static void Uninstall(bool keepCopies)
+    {
+        try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
+        try { Registry.CurrentUser.DeleteSubKeyTree(ProtocolKey, false); } catch { }
+        try { using var k = Registry.CurrentUser.OpenSubKey(RunKey, true); k?.DeleteValue("CalloutsHelper", false); } catch { }
+        try { File.Delete(StartMenuLink); } catch { }
+        Program.StopOther();
+        // The program cannot delete itself while it runs: Windows' command line does it a moment after it has closed.
+        var del = $"rmdir /s /q \"{App.InstallDir}\"" + (keepCopies ? "" : $" & rmdir /s /q \"{App.DataDir}\"");
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 3 127.0.0.1 >nul & {del}") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();
+        Log.Write("uninstalled");
+        Program.ReleaseAndQuit();
+    }
+
+    // ---- a Start menu shortcut, through Windows' own shell link object ----
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder f, int n, IntPtr fd, uint flags);
+        void GetIDList(out IntPtr pidl); void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+        void GetHotkey(out short k); void SetHotkey(short k);
+        void GetShowCmd(out int c); void SetShowCmd(int c);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n, out int i);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int i);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint r);
+        void Resolve(IntPtr hwnd, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
+    }
+    static void MakeShortcut(string lnk, string target, string desc)
+    {
+        var l = (IShellLinkW)new ShellLink();
+        l.SetPath(target); l.SetDescription(desc); l.SetWorkingDirectory(Path.GetDirectoryName(target)!); l.SetIconLocation(target, 0);
+        Directory.CreateDirectory(Path.GetDirectoryName(lnk)!);
+        ((IPersistFile)l).Save(lnk, true);
+        Marshal.FinalReleaseComObject(l);
+    }
+}

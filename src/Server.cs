@@ -1,0 +1,220 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace CalloutsHelper;
+
+// A very small web server on this PC only (127.0.0.1), for callouts.io's pages to talk to.
+// - Only pages from callouts.io get an answer (the browser says where a page is from, in "Origin").
+// - Asked for by another name than 127.0.0.1 or localhost (a trick some sites use to reach programs on a PC), it answers nothing.
+// - Everything except "hello" and "pair" needs the key the player gave this browser when they allowed it (Pair).
+public static class Server
+{
+    public static int Port { get; private set; }
+    static TcpListener? listener;
+
+    public static bool Start()
+    {
+        foreach (var p in App.Ports)
+        {
+            try { var l = new TcpListener(IPAddress.Loopback, p); l.Start(); listener = l; Port = p; break; }
+            catch (SocketException) { }
+        }
+        if (listener == null) { Log.Write("no free port"); return false; }
+        Log.Write($"listening on 127.0.0.1:{Port}");
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                TcpClient c;
+                try { c = await listener.AcceptTcpClientAsync(); } catch { return; }
+                _ = Task.Run(() => Serve(c));
+            }
+        });
+        return true;
+    }
+
+    sealed class Req
+    {
+        public string Method = "", Path = "", Origin = "";
+        public Dictionary<string, string> Query = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> Headers = new(StringComparer.OrdinalIgnoreCase);
+        public byte[] Body = Array.Empty<byte>();
+    }
+
+    static async Task Serve(TcpClient c)
+    {
+        using var _ = c; c.NoDelay = true;
+        var s = c.GetStream(); s.ReadTimeout = 15000;
+        try
+        {
+            for (var n = 0; n < 50; n++)                                  // (keep-alive: a few requests on one connection)
+            {
+                var q = await ReadReq(s); if (q == null) return;
+                await Handle(q, s);
+                if (q.Headers.TryGetValue("connection", out var cn) && cn.Equals("close", StringComparison.OrdinalIgnoreCase)) return;
+            }
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException) { }
+        catch (Exception e) { Log.Write("serve: " + e.Message); }
+    }
+
+    static async Task<Req?> ReadReq(NetworkStream s)
+    {
+        var head = new MemoryStream(); var last4 = 0;
+        var one = new byte[1];
+        while (true)
+        {
+            var r = await s.ReadAsync(one.AsMemory(0, 1)); if (r == 0) return null;
+            head.WriteByte(one[0]); last4 = (last4 << 8) | one[0];
+            if ((last4 & 0xFFFFFFFF) == 0x0D0A0D0A) break;
+            if (head.Length > 16384) return null;
+        }
+        var lines = Encoding.ASCII.GetString(head.ToArray()).Split("\r\n");
+        var first = lines[0].Split(' '); if (first.Length < 3) return null;
+        var q = new Req { Method = first[0].ToUpperInvariant() };
+        var target = first[1]; var qi = target.IndexOf('?');
+        q.Path = qi < 0 ? target : target[..qi];
+        if (qi >= 0)
+            foreach (var kv in target[(qi + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var e = kv.IndexOf('='); var k = Uri.UnescapeDataString(e < 0 ? kv : kv[..e]); var v = e < 0 ? "" : Uri.UnescapeDataString(kv[(e + 1)..].Replace('+', ' '));
+                q.Query[k] = v;
+            }
+        foreach (var l in lines.Skip(1)) { var i = l.IndexOf(':'); if (i > 0) q.Headers[l[..i].Trim()] = l[(i + 1)..].Trim(); }
+        q.Origin = q.Headers.TryGetValue("origin", out var o) ? o : "";
+        if (q.Headers.TryGetValue("content-length", out var cl) && int.TryParse(cl, out var len) && len > 0)
+        {
+            if (len > 8 << 20) return null;
+            q.Body = new byte[len]; var got = 0;
+            while (got < len) { var r = await s.ReadAsync(q.Body.AsMemory(got, len - got)); if (r == 0) return null; got += r; }
+        }
+        return q;
+    }
+
+    static bool OriginOk(string o) => o == App.Site || Settings.ExtraOrigins.Contains(o);
+    static bool HostOk(Req q) => q.Headers.TryGetValue("host", out var h) && (h == $"127.0.0.1:{Port}" || h == $"localhost:{Port}");
+
+    static async Task Send(NetworkStream s, Req q, int code, byte[] body, string type, Dictionary<string, string>? extra = null)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"HTTP/1.1 {code} {Reason(code)}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
+        if (OriginOk(q.Origin))
+        {
+            sb.Append($"Access-Control-Allow-Origin: {q.Origin}\r\nVary: Origin\r\nAccess-Control-Expose-Headers: X-Sha256, X-Helper-Version\r\n");
+            if (q.Method == "OPTIONS")
+            {
+                sb.Append("Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Callouts-Token\r\nAccess-Control-Max-Age: 600\r\n");
+                if (q.Headers.ContainsKey("access-control-request-private-network")) sb.Append("Access-Control-Allow-Private-Network: true\r\n");
+            }
+        }
+        sb.Append($"X-Helper-Version: {App.Version}\r\n");
+        if (extra != null) foreach (var kv in extra) sb.Append($"{kv.Key}: {kv.Value}\r\n");
+        sb.Append("\r\n");
+        await s.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString())); if (body.Length > 0) await s.WriteAsync(body);
+    }
+    static string Reason(int c) => c switch { 200 => "OK", 202 => "Accepted", 204 => "No Content", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict", 423 => "Locked", 429 => "Too Many Requests", _ => "Error" };
+    static Task Json(NetworkStream s, Req q, int code, JsonNode o) => Send(s, q, code, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json; charset=utf-8");
+    static Task Err(NetworkStream s, Req q, int code, string msg, string? why = null) => Json(s, q, code, new JsonObject { ["error"] = msg, ["why"] = why });
+
+    static int pairing; static DateTime pairRefusedUntil = DateTime.MinValue;
+
+    static async Task Handle(Req q, NetworkStream s)
+    {
+        if (!HostOk(q)) { await Send(s, q, 403, Array.Empty<byte>(), "text/plain"); return; }
+        if (!OriginOk(q.Origin)) { await Send(s, q, 403, Encoding.UTF8.GetBytes("Callouts Helper answers only callouts.io."), "text/plain; charset=utf-8"); return; }
+        if (q.Method == "OPTIONS") { await Send(s, q, 204, Array.Empty<byte>(), "text/plain"); return; }
+
+        var token = q.Headers.TryGetValue("x-callouts-token", out var t) ? t : null;
+        var paired = Settings.TokenOk(token);
+
+        if (q.Path == "/v1/hello" && q.Method == "GET")
+        {
+            await Json(s, q, 200, new JsonObject { ["app"] = "callouts-helper", ["version"] = App.Version, ["paired"] = paired });
+            return;
+        }
+        if (q.Path == "/v1/pair" && q.Method == "POST")
+        {
+            if (paired) { await Json(s, q, 200, new JsonObject { ["token"] = token }); return; }
+            if (DateTime.UtcNow < pairRefusedUntil) { await Err(s, q, 429, "The last request was turned down. Try again in a minute.", "refused"); return; }
+            if (Interlocked.CompareExchange(ref pairing, 1, 0) != 0) { await Err(s, q, 409, "Callouts Helper is already asking. Look for its window.", "asking"); return; }
+            try
+            {
+                var yes = await Task.Run(() => Ui.Ask(
+                    "callouts.io wants to use Callouts Helper in this browser.\n\nIt lets the site read Bodycam's loadout, drone and settings files on this PC, and change them when you press a button on the site. A copy of each file is kept before every change.\n\nAllow it?"));
+                if (!yes) { pairRefusedUntil = DateTime.UtcNow.AddMinutes(1); await Err(s, q, 403, "Not allowed in Callouts Helper.", "refused"); return; }
+                await Json(s, q, 200, new JsonObject { ["token"] = Settings.NewToken() });
+                Log.Write("a browser was allowed");
+            }
+            finally { Interlocked.Exchange(ref pairing, 0); }
+            return;
+        }
+        if (!paired) { await Err(s, q, 401, "Allow this browser in Callouts Helper first.", "pair"); return; }
+
+        // ---- paired ----
+        if (q.Path == "/v1/games" && q.Method == "GET")
+        {
+            var a = new JsonArray(); foreach (var g in Games.All) a.Add((JsonNode)Store.Describe(g));
+            await Json(s, q, 200, new JsonObject { ["rev"] = Store.Rev, ["games"] = a, ["version"] = App.Version }); return;
+        }
+        if (q.Path == "/v1/wait" && q.Method == "GET")
+        {
+            long.TryParse(q.Query.GetValueOrDefault("rev"), out var since);
+            await Json(s, q, 200, new JsonObject { ["rev"] = await Store.Wait(since, TimeSpan.FromSeconds(25)) }); return;
+        }
+        if (q.Path == "/v1/status" && q.Method == "GET")                 // only whether each game is running (for matchmaking's "ready")
+        {
+            var a = new JsonObject(); foreach (var g in Games.All) a[g.Id] = Store.IsRunning(g);
+            await Json(s, q, 200, new JsonObject { ["running"] = a }); return;
+        }
+
+        var game = Games.Get(q.Query.GetValueOrDefault("game")); var file = game?.File(q.Query.GetValueOrDefault("name") ?? "");
+        if (game == null || file == null) { await Err(s, q, 404, "Callouts Helper does not look at that file.", "unknown"); return; }
+
+        if (q.Path == "/v1/file" && q.Method == "GET")
+        {
+            var b = Store.Read(game, file); if (b == null) { await Err(s, q, 404, $"{file.Name} is not there yet. Start {game.Name} once.", "missing"); return; }
+            await Send(s, q, 200, b, "application/octet-stream", new() { ["X-Sha256"] = Store.Sha(b) }); return;
+        }
+        if (q.Path == "/v1/file" && q.Method == "PUT")
+        {
+            var baseSha = q.Query.GetValueOrDefault("base") ?? "";
+            if (baseSha.Length == 0) { await Err(s, q, 400, "Missing the file it was made from.", "base"); return; }
+            var (r, msg) = Store.Write(game, file, q.Body, baseSha);
+            await (r switch
+            {
+                Store.Put.Written => Json(s, q, 200, new JsonObject { ["done"] = true, ["sha"] = Store.Sha(q.Body) }),
+                Store.Put.Waiting => Json(s, q, 202, new JsonObject { ["done"] = false, ["waiting"] = true, ["say"] = msg }),
+                Store.Put.Changed => Err(s, q, 409, msg, "changed"),
+                _ => Err(s, q, 400, msg, "bad"),
+            });
+            if (r == Store.Put.Written) Ui.Say($"callouts.io changed {file.Name} in {game.Name}.");
+            return;
+        }
+        if (q.Path == "/v1/pending/cancel" && q.Method == "POST") { Store.CancelPending(game, file); await Json(s, q, 200, new JsonObject { ["done"] = true }); return; }
+        if (q.Path == "/v1/history" && q.Method == "GET")
+        {
+            var a = new JsonArray();
+            foreach (var v in Store.History(game, file).AsEnumerable().Reverse()) a.Add((JsonNode)new JsonObject { ["id"] = v.Id, ["at"] = v.At.ToString("o"), ["who"] = v.Who, ["sha12"] = v.Sha12, ["size"] = v.Size });
+            await Json(s, q, 200, new JsonObject { ["versions"] = a }); return;
+        }
+        if (q.Path == "/v1/version" && q.Method == "GET")
+        {
+            var b = Store.VersionBytes(game, file, q.Query.GetValueOrDefault("id") ?? ""); if (b == null) { await Err(s, q, 404, "That version is not kept any more.", "missing"); return; }
+            await Send(s, q, 200, b, "application/octet-stream", new() { ["X-Sha256"] = Store.Sha(b) }); return;
+        }
+        if (q.Path == "/v1/restore" && q.Method == "POST")
+        {
+            var (r, msg) = Store.Restore(game, file, q.Query.GetValueOrDefault("id") ?? "");
+            await (r switch
+            {
+                Store.Put.Written => Json(s, q, 200, new JsonObject { ["done"] = true }),
+                Store.Put.Waiting => Json(s, q, 202, new JsonObject { ["done"] = false, ["waiting"] = true, ["say"] = msg }),
+                _ => Err(s, q, 400, msg, "bad"),
+            });
+            return;
+        }
+        await Err(s, q, 404, "Not here.", "path");
+    }
+}

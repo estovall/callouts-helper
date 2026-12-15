@@ -1,0 +1,132 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using static CalloutsHelper.Native;
+
+namespace CalloutsHelper;
+
+// The icon by the clock, its menu, and the short messages. All of it runs on the program's main thread; other threads hand
+// work to it through Post.
+public static class Ui
+{
+    const uint TrayMsg = WM_APP + 1, RunMsg = WM_APP + 2;
+    static IntPtr hwnd, icon; static uint taskbarCreated;
+    static readonly WndProc proc = Proc;                               // (kept alive: Windows calls it)
+    static readonly ConcurrentQueue<Action> queue = new();
+
+    public static void Post(Action a) { queue.Enqueue(a); if (hwnd != IntPtr.Zero) PostMessageW(hwnd, RunMsg, IntPtr.Zero, IntPtr.Zero); }
+
+    public static bool Ask(string text) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES;
+    public static void Tell(string text, bool warn = false) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_OK | (warn ? MB_ICONWARNING : MB_ICONINFORMATION) | MB_TOPMOST | MB_SETFOREGROUND);
+
+    // a small note by the clock
+    public static void Say(string text, bool warn = false) => Post(() =>
+    {
+        var d = Data(NIF_INFO); d.szInfo = text.Length > 255 ? text[..255] : text; d.szInfoTitle = App.Name; d.dwInfoFlags = warn ? NIIF_WARNING : NIIF_INFO;
+        Shell_NotifyIconW(NIM_MODIFY, ref d);
+    });
+
+    static NOTIFYICONDATA Data(uint flags) => new()
+    {
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = 1, uFlags = flags, uCallbackMessage = TrayMsg, hIcon = icon,
+        szTip = $"{App.Name} {App.Version}", szInfo = "", szInfoTitle = "",
+    };
+
+    static void AddIcon()
+    {
+        var d = Data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP); Shell_NotifyIconW(NIM_ADD, ref d);
+        d.uVersion = 4; Shell_NotifyIconW(NIM_SETVERSION, ref d);
+    }
+
+    public static void Run()
+    {
+        var small = new IntPtr[1]; ExtractIconExW(App.Exe, 0, null, small, 1); icon = small[0];
+        var wc = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = GetModuleHandleW(null), lpszClassName = "CalloutsHelperTray" };
+        RegisterClassExW(ref wc);
+        hwnd = CreateWindowExW(0, "CalloutsHelperTray", App.Name, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
+        taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+        AddIcon();
+        if (!queue.IsEmpty) PostMessageW(hwnd, RunMsg, IntPtr.Zero, IntPtr.Zero);
+        while (GetMessageW(out var m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessageW(ref m); }
+        var del = Data(0); Shell_NotifyIconW(NIM_DELETE, ref del);
+    }
+    public static void Quit() => Post(() => PostQuitMessage(0));
+
+    static IntPtr Proc(IntPtr h, uint msg, IntPtr wp, IntPtr lp)
+    {
+        if (msg == RunMsg) { while (queue.TryDequeue(out var a)) try { a(); } catch (Exception e) { Log.Write("ui: " + e.Message); } return IntPtr.Zero; }
+        if (msg == TrayMsg)
+        {
+            var ev = (uint)(lp.ToInt64() & 0xFFFF);
+            if (ev == WM_RBUTTONUP || ev == WM_LBUTTONUP) Menu();
+            return IntPtr.Zero;
+        }
+        if (msg == taskbarCreated && taskbarCreated != 0) { AddIcon(); return IntPtr.Zero; }   // (Explorer restarted)
+        return DefWindowProcW(h, msg, wp, lp);
+    }
+
+    static void Menu()
+    {
+        var m = CreatePopupMenu();
+        void Item(uint id, string text, bool on = true, bool check = false) => AppendMenuW(m, MF_STRING | (on ? 0 : MF_GRAYED) | (check ? MF_CHECKED : 0), (UIntPtr)id, text);
+        Item(0, $"{App.Name} {App.Version}", false);
+        foreach (var g in Games.All) Item(0, $"{g.Name}: {(Store.IsRunning(g) ? "running" : "closed")}", false);
+        AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
+        Item(1, "Open my loadouts on callouts.io");
+        Item(2, "Undo the last change from callouts.io…", LastSiteChange() != null);
+        Item(7, "Open the kept copies of the game's files");
+        AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
+        Item(3, "Start with Windows", true, Settings.StartWithWindows);
+        Item(4, "Install updates by themselves", App.UpdateRepo.Length > 0, Settings.AutoUpdate && App.UpdateRepo.Length > 0);
+        Item(5, "Check for updates now", App.UpdateRepo.Length > 0 && App.IsInstalledCopy);
+        Item(6, $"Forget the allowed browsers ({Settings.TokenCount})", Settings.TokenCount > 0);
+        AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
+        Item(8, "Uninstall…", App.IsInstalledCopy);
+        Item(9, "Quit");
+        GetCursorPos(out var p); SetForegroundWindow(hwnd);
+        var id = TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.X, p.Y, hwnd, IntPtr.Zero);
+        PostMessageW(hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero); DestroyMenu(m);
+        switch (id)
+        {
+            case 1: Open(App.Site + "/bodycam/loadouts/?view=mine"); break;
+            case 2: _ = Task.Run(UndoLast); break;
+            case 3: Settings.StartWithWindows = !Settings.StartWithWindows; Install.SetStartWithWindows(Settings.StartWithWindows); break;
+            case 4: Settings.AutoUpdate = !Settings.AutoUpdate; break;
+            case 5: _ = Task.Run(() => Updater.Check(true)); break;
+            case 6: if (Ask("Forget every browser you allowed? callouts.io will ask again the next time it needs Callouts Helper.")) Settings.ForgetTokens(); break;
+            case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
+            case 8: _ = Task.Run(Install.UninstallAsk); break;
+            case 9: Quit(); break;
+        }
+    }
+
+    public static void Open(string what) { try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true })?.Dispose(); } catch (Exception e) { Log.Write("open: " + e.Message); } }
+
+    // the newest version written for the site, and the one before it (what undo puts back)
+    static (GameDef g, FileDef f, Store.Version last, Store.Version before)? LastSiteChange()
+    {
+        (GameDef, FileDef, Store.Version, Store.Version)? best = null;
+        foreach (var g in Games.All)
+            foreach (var f in g.Files)
+            {
+                var h = Store.History(g, f);
+                for (var i = h.Count - 1; i >= 1; i--)
+                    if (h[i].Who is "callouts.io")
+                    {
+                        if (i == h.Count - 1 && (best == null || string.CompareOrdinal(h[i].Id, best.Value.Item3.Id) > 0)) best = (g, f, h[i], h[i - 1]);
+                        break;
+                    }
+            }
+        return best;
+    }
+    static void UndoLast()
+    {
+        var c = LastSiteChange(); if (c == null) { Tell("There is no change from callouts.io to undo."); return; }
+        var (g, f, last, before) = c.Value;
+        if (!Ask($"Put {f.Name} back as it was before callouts.io changed it ({last.At.ToLocalTime():d MMM, HH:mm})?")) return;
+        var (r, msg) = Store.Restore(g, f, before.Id);
+        if (r == Store.Put.Written) Tell($"{f.Name} is back as it was.");
+        else if (r == Store.Put.Waiting) Tell(msg);
+        else Tell(msg, true);
+    }
+}

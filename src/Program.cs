@@ -1,0 +1,81 @@
+namespace CalloutsHelper;
+
+// Starting up. Ways in:
+//   (nothing)           from the Downloads folder: offers to install; installed: starts by the clock
+//   --background        started with Windows (no messages unless something needs the player)
+//   --installed         right after installing (says where it is)
+//   --after-update      right after an update installed itself
+//   --uninstall         from Windows' Apps list
+//   callouts://...      a link on callouts.io (starts it if it is not running; nothing else)
+// One copy runs at a time.
+public static class Program
+{
+    static Mutex? one;
+    static EventWaitHandle? quitSignal;
+    const string MutexName = @"Local\CalloutsHelper.One", QuitName = @"Local\CalloutsHelper.Quit";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var a = args.FirstOrDefault() ?? "";
+        try
+        {
+            if (a == "--uninstall") { if (File.Exists(App.InstalledExe)) Install.UninstallAsk(); return 0; }
+            // (for the release script: is a signed release in this folder one that this helper would install? 0: yes)
+            if (a == "--verify-release" && args.Length > 1) return Updater.VerifyFolder(args[1]) ? 0 : 2;
+
+            if (!App.IsInstalledCopy && Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PORTABLE") != "1")
+            {
+                Install.FromDownload(); return 0;
+            }
+
+            one = new Mutex(true, MutexName, out var first);
+            if (!first && a is "--after-update" or "--installed")
+            {
+                // (the copy this one replaces is still closing: wait for it)
+                try { first = one.WaitOne(TimeSpan.FromSeconds(15)); } catch (AbandonedMutexException) { first = true; }
+            }
+            if (!first)
+            {
+                if (a.Length == 0) Ui.Tell("Callouts Helper is already running: it is by the clock (you may need to press the small arrow there).");
+                return 0;
+            }
+            quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName);
+            new Thread(() => { quitSignal.WaitOne(); Ui.Quit(); }) { IsBackground = true }.Start();
+
+            Log.Write($"start {App.Version} {a}");
+            Store.Notice += m => Ui.Say(m);
+            Store.Start();
+            if (!Server.Start()) { Ui.Tell("Callouts Helper could not start: another program is using its ports (47615 to 47617).", true); return 1; }
+            Updater.Start();
+            if (a == "--installed") Ui.Say("Callouts Helper is installed. It is here by the clock: callouts.io can use it now.");
+            else if (a == "--after-update") Ui.Say($"Callouts Helper is updated to {App.Version}.");
+            Ui.Run();
+            return 0;
+        }
+        catch (Exception e) { Log.Write("fatal: " + e); try { Ui.Tell("Callouts Helper stopped: " + e.Message, true); } catch { } return 1; }
+        finally { try { one?.ReleaseMutex(); } catch { } }
+    }
+
+    // ask a running copy to close, and wait for it (installing over it, uninstalling)
+    public static void StopOther()
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(QuitName, out var ev)) return;
+            using (ev) ev.Set();
+            for (var i = 0; i < 40; i++)
+            {
+                if (!Mutex.TryOpenExisting(MutexName, out var m)) return;
+                m.Dispose(); Thread.Sleep(250);
+            }
+        }
+        catch { }
+    }
+
+    public static void ReleaseAndQuit()
+    {
+        try { one?.ReleaseMutex(); one?.Dispose(); one = null; } catch { }
+        Ui.Quit();
+    }
+}

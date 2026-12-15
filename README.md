@@ -1,0 +1,65 @@
+# Callouts Helper
+
+A small Windows program for [callouts.io](https://callouts.io). It lets the site put loadouts and drone settings into **Bodycam** with one click, and show the game's own ones without picking files.
+
+Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps its saves. This program can, and does nothing else.
+
+## What it does
+
+- **Reads and writes a fixed list of files, nothing else** ([src/Games.cs](src/Games.cs)). For Bodycam:
+  - `Loadout.sav`, `GlobalUserSettings.sav` and `DroneJoystickSettings.sav` in `Saved\SaveGames`;
+  - `GameUserSettings.ini` and `Engine.ini` in `Saved\Config\Windows`.
+
+  A page can't ask for any other path.
+- **Writes only while the game is closed.** While Bodycam runs, a change waits and is made when the game closes. If the game changed the file in the meantime, the waiting change is dropped instead of overwriting the game's newer file.
+- **Keeps every version.** Each time one of those files changes (in the game, from the site, or by putting an earlier one back), a copy is kept in `%LOCALAPPDATA%\Callouts Helper\history`, the last 100 per file. Any of them can be put back from the site or from the tray menu.
+- **Answers only callouts.io, and only browsers the player allowed.**
+  - It listens on 127.0.0.1 (ports 47615 to 47617) and refuses pages from any other site.
+  - It refuses requests sent under any name other than 127.0.0.1 or localhost.
+  - The first time, the player confirms in the helper's own window. That browser then gets a key; only a hash of the key is kept.
+- **Never touches the running game.** No reading of game memory, no injecting. It only checks whether `Bodycam.exe` is in the list of running programs. Bodycam uses Easy Anti-Cheat; the helper does what a player does by hand with the save files.
+- **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself only contacts GitHub, to look for updates.
+
+## Installing and removing
+
+- Run `CalloutsHelper.exe`. It installs for the current Windows user only, with no administrator rights:
+  - the program goes in `%LOCALAPPDATA%\Programs\Callouts Helper`;
+  - it adds a Start menu entry and an entry in Windows' Apps list;
+  - it registers `callouts://` links, so the site can start it;
+  - it starts with Windows, which can be turned off in its tray menu.
+- To remove it, uninstall from Windows' Apps list, or choose "Uninstall…" in the tray menu. You can keep or delete the kept copies of the game's files.
+
+## Updates
+
+- **How it checks.** Every six hours it looks at this repository's latest release. It installs a new version only if all of these hold:
+  - the release's `CalloutsHelper.json` is signed with callouts.io's update key (ECDSA P-256; the public half is in [src/Updater.cs](src/Updater.cs));
+  - the exe matches the size and SHA-256 that the signed file gives;
+  - the version is newer than the installed one.
+
+  So even someone who got into this repository couldn't push a program of their own, or an older one.
+- **Turning it off.** Automatic updates can be turned off in the tray menu.
+
+## Building a release
+
+```powershell
+dotnet publish src -c Release -o out
+node tools/sign-release.mjs out 0.1.1 <path to the private key>
+out\CalloutsHelper.exe --verify-release out
+```
+
+Bump `<Version>` in `src/CalloutsHelper.csproj` first. Upload `CalloutsHelper.exe`, `CalloutsHelper.json` and `CalloutsHelper.json.sig` to a GitHub release tagged `v0.1.1`. The private key stays on the build machine and is never committed.
+
+## The site's side
+
+callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.js`. These calls need the player's key:
+
+| Call | What it does |
+|---|---|
+| `GET /v1/games` | The files, their SHA-256, and whether each game is running |
+| `GET /v1/file?game=&name=` | Reads one file |
+| `PUT /v1/file?game=&name=&base=<sha>` | Writes one file: 200 written, 202 waiting for the game to close, 409 the file changed since it was read |
+| `GET /v1/wait?rev=` | Returns when anything changes |
+| `GET /v1/history`, `GET /v1/version`, `POST /v1/restore` | Earlier versions |
+| `GET /v1/status` | Whether each game is running |
+
+`GET /v1/hello` and `POST /v1/pair` work without a key.
