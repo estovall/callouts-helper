@@ -15,13 +15,10 @@ public static class Install
     const string ProtocolKey = @"Software\Classes\callouts";
     static string StartMenuLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), App.Name + ".lnk");
 
-    // Run from somewhere else (the Downloads folder): offer to install, then start the installed copy.
+    // Run from somewhere else (the Downloads folder): installs at once, with no questions and no windows (in place of an
+    // installed copy, if there is one), and starts the installed copy in the background. callouts.io shows that it is there.
     public static bool FromDownload()
     {
-        var update = File.Exists(App.InstalledExe);
-        if (!Ui.Ask(update
-            ? $"Put this Callouts Helper ({App.Version}) in place of the one installed?"
-            : "Install Callouts Helper?\n\nIt lets callouts.io put loadouts and drone settings into Bodycam with one click, and show the game's own ones without picking files.\n\nIt only reads and changes Bodycam's loadout, drone and settings files, keeps a copy before every change, and only answers callouts.io. It sits by the clock and starts with Windows (you can turn that off).")) return false;
         try
         {
             Program.StopOther();

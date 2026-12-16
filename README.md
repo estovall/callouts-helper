@@ -13,10 +13,10 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   A page can't ask for any other path.
 - **Writes only while the game is closed.** While Bodycam runs, a change waits and is made when the game closes. If the game changed the file in the meantime, the waiting change is dropped instead of overwriting the game's newer file.
 - **Keeps every version.** Each time one of those files changes (in the game, from the site, or by putting an earlier one back), a copy is kept in `%LOCALAPPDATA%\Callouts Helper\history`, the last 100 per file. Any of them can be put back from the site or from the tray menu.
-- **Answers only callouts.io, and only browsers the player allowed.**
+- **Answers only callouts.io.**
   - It listens on 127.0.0.1 (ports 47615 to 47617) and refuses pages from any other site.
   - It refuses requests sent under any name other than 127.0.0.1 or localhost.
-  - The first time, the player confirms in the helper's own window. That browser then gets a key; only a hash of the key is kept.
+  - The browser asks the player once before callouts.io may reach programs on the PC. Then the page gets a key for that browser, with no window from the helper; only a hash of the key is kept. "Disconnect the browsers" in the tray menu drops them all.
 - **Starts games and joins lobbies through Steam.** It gives Steam the same `steam://` address the Play button or a lobby invite uses (`steam://rungameid/2406770`, `steam://joinlobby/2406770/...`), so Steam starts the game its normal way, Easy Anti-Cheat included. Only lobbies of the game asked for are accepted.
 - **Restarts the game to put a change in, only when the player asks.** It sends the game's window the message its X button sends, waits for the game to close (it never ends the process), makes the waiting change, and has Steam start the game again. If the game has not closed after 25 seconds, it says so and the change goes in whenever the player quits.
 - **Never touches the running game.** No reading of game memory, no injecting. It only looks at the list of running programs and windows. Bodycam uses Easy Anti-Cheat; the helper does what a player does by hand with the save files and the Steam library.
@@ -24,11 +24,13 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
 
 ## Installing and removing
 
-- Run `CalloutsHelper.exe`. It installs for the current Windows user only, with no administrator rights:
+- Run `CalloutsHelper.exe`. It installs at once, with no questions and no windows, for the current Windows user only, with no administrator rights:
   - the program goes in `%LOCALAPPDATA%\Programs\Callouts Helper`;
   - it adds a Start menu entry and an entry in Windows' Apps list;
   - it registers `callouts://` links, so the site can start it;
-  - it starts with Windows, which can be turned off in its tray menu.
+  - it starts with Windows, in the background, which can be turned off in its tray menu.
+- Running a newer download installs it in place of the old one the same way.
+- It shows a note by the clock only when the player has to do something (the game did not close, or changed a file while a change waited). Everything else shows on callouts.io.
 - To remove it, uninstall from Windows' Apps list, or choose "Uninstall…" in the tray menu. You can keep or delete the kept copies of the game's files.
 
 ## Updates

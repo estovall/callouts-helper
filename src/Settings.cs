@@ -57,7 +57,7 @@ public static class Settings
         get { lock (Gate) return D["extraOrigins"] is JsonArray a ? a.Select(x => x?.GetValue<string>() ?? "").Where(x => x.Length > 0).ToArray() : Array.Empty<string>(); }
     }
 
-    // The browsers the player allowed (a random key each; only its SHA-256 is kept here)
+    // The connected browsers (a random key each; only its SHA-256 is kept here)
     static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
     public static bool TokenOk(string? token)
     {

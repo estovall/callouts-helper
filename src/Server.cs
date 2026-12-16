@@ -8,7 +8,8 @@ namespace CalloutsHelper;
 // A very small web server on this PC only (127.0.0.1), for callouts.io's pages to talk to.
 // - Only pages from callouts.io get an answer (the browser says where a page is from, in "Origin").
 // - Asked for by another name than 127.0.0.1 or localhost (a trick some sites use to reach programs on a PC), it answers nothing.
-// - Everything except "hello" and "pair" needs the key the player gave this browser when they allowed it (Pair).
+// - Everything except "hello" and "pair" needs the key this browser got from "pair". A callouts.io page gets one without a
+//   question: the browser itself asks the player before a site may reach programs on the PC, and only callouts.io is answered.
 public static class Server
 {
     public static int Port { get; private set; }
@@ -118,8 +119,6 @@ public static class Server
     static Task Json(NetworkStream s, Req q, int code, JsonNode o) => Send(s, q, code, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json; charset=utf-8");
     static Task Err(NetworkStream s, Req q, int code, string msg, string? why = null) => Json(s, q, code, new JsonObject { ["error"] = msg, ["why"] = why });
 
-    static int pairing; static DateTime pairRefusedUntil = DateTime.MinValue;
-
     static async Task Handle(Req q, NetworkStream s)
     {
         if (!HostOk(q)) { await Send(s, q, 403, Array.Empty<byte>(), "text/plain"); return; }
@@ -137,17 +136,8 @@ public static class Server
         if (q.Path == "/v1/pair" && q.Method == "POST")
         {
             if (paired) { await Json(s, q, 200, new JsonObject { ["token"] = token }); return; }
-            if (DateTime.UtcNow < pairRefusedUntil) { await Err(s, q, 429, "The last request was turned down. Try again in a minute.", "refused"); return; }
-            if (Interlocked.CompareExchange(ref pairing, 1, 0) != 0) { await Err(s, q, 409, "Callouts Helper is already asking. Look for its window.", "asking"); return; }
-            try
-            {
-                var yes = await Task.Run(() => Ui.Ask(
-                    "callouts.io wants to use Callouts Helper in this browser.\n\nIt lets the site read Bodycam's loadout, drone and settings files on this PC, and change them when you press a button on the site. A copy of each file is kept before every change.\n\nIt also lets the site start Bodycam through Steam, join a lobby you choose, and restart the game to put a change in.\n\nAllow it?"));
-                if (!yes) { pairRefusedUntil = DateTime.UtcNow.AddMinutes(1); await Err(s, q, 403, "Not allowed in Callouts Helper.", "refused"); return; }
-                await Json(s, q, 200, new JsonObject { ["token"] = Settings.NewToken() });
-                Log.Write("a browser was allowed");
-            }
-            finally { Interlocked.Exchange(ref pairing, 0); }
+            await Json(s, q, 200, new JsonObject { ["token"] = Settings.NewToken() });
+            Log.Write("a browser was connected");
             return;
         }
         if (!paired) { await Err(s, q, 401, "Allow this browser in Callouts Helper first.", "pair"); return; }

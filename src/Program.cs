@@ -1,9 +1,9 @@
 namespace CalloutsHelper;
 
 // Starting up. Ways in:
-//   (nothing)           from the Downloads folder: offers to install; installed: starts by the clock
+//   (nothing)           from the Downloads folder: installs, with no windows; installed: starts by the clock (already running: opens callouts.io)
 //   --background        started with Windows (no messages unless something needs the player)
-//   --installed         right after installing (says where it is)
+//   --installed         right after installing
 //   --after-update      right after an update installed itself
 //   --uninstall         from Windows' Apps list
 //   callouts://...      a link on callouts.io (starts it if it is not running; nothing else)
@@ -37,19 +37,17 @@ public static class Program
             }
             if (!first)
             {
-                if (a.Length == 0) Ui.Tell("Callouts Helper is already running: it is by the clock (you may need to press the small arrow there).");
+                if (a.Length == 0) Ui.Open(App.Site + "/bodycam/loadouts/?view=mine");       // (from the Start menu: it is running, so show what it is for)
                 return 0;
             }
             quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName);
             new Thread(() => { quitSignal.WaitOne(); Ui.Quit(); }) { IsBackground = true }.Start();
 
             Log.Write($"start {App.Version} {a}");
-            Store.Notice += m => Ui.Say(m);
+            Store.Notice += (m, warn) => Ui.Say(m, warn);
             Store.Start();
             if (!Server.Start()) { Ui.Tell("Callouts Helper could not start: another program is using its ports (47615 to 47617).", true); return 1; }
             Updater.Start();
-            if (a == "--installed") Ui.Say("Callouts Helper is installed. It is here by the clock: callouts.io can use it now.");
-            else if (a == "--after-update") Ui.Say($"Callouts Helper is updated to {App.Version}.");
             Ui.Run();
             return 0;
         }

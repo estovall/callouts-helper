@@ -19,12 +19,17 @@ public static class Ui
     public static bool Ask(string text) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES;
     public static void Tell(string text, bool warn = false) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_OK | (warn ? MB_ICONWARNING : MB_ICONINFORMATION) | MB_TOPMOST | MB_SETFOREGROUND);
 
-    // a small note by the clock
-    public static void Say(string text, bool warn = false) => Post(() =>
+    // a small note by the clock, only when the player has to do something (the rest only goes in the log: callouts.io shows it)
+    public static void Say(string text, bool warn = false)
+    {
+        if (!warn) { Log.Write("note: " + text); return; }
+        Post(() => Show(text, warn));
+    }
+    static void Show(string text, bool warn)
     {
         var d = Data(NIF_INFO); d.szInfo = text.Length > 255 ? text[..255] : text; d.szInfoTitle = App.Name; d.dwInfoFlags = warn ? NIIF_WARNING : NIIF_INFO;
         Shell_NotifyIconW(NIM_MODIFY, ref d);
-    });
+    }
 
     static NOTIFYICONDATA Data(uint flags) => new()
     {
@@ -85,7 +90,7 @@ public static class Ui
         Item(3, "Start with Windows", true, Settings.StartWithWindows);
         Item(4, "Install updates by themselves", App.UpdateRepo.Length > 0, Settings.AutoUpdate && App.UpdateRepo.Length > 0);
         Item(5, "Check for updates now", App.UpdateRepo.Length > 0 && App.IsInstalledCopy);
-        Item(6, $"Forget the allowed browsers ({Settings.TokenCount})", Settings.TokenCount > 0);
+        Item(6, $"Disconnect the browsers ({Settings.TokenCount})", Settings.TokenCount > 0);
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
         Item(8, "Uninstall…", App.IsInstalledCopy);
         Item(9, "Quit");
@@ -99,7 +104,7 @@ public static class Ui
             case 3: Settings.StartWithWindows = !Settings.StartWithWindows; Install.SetStartWithWindows(Settings.StartWithWindows); break;
             case 4: Settings.AutoUpdate = !Settings.AutoUpdate; break;
             case 5: _ = Task.Run(() => Updater.Check(true)); break;
-            case 6: if (Ask("Forget every browser you allowed? callouts.io will ask again the next time it needs Callouts Helper.")) Settings.ForgetTokens(); break;
+            case 6: if (Ask("Disconnect every browser? callouts.io connects again the next time you use Callouts Helper there.")) Settings.ForgetTokens(); break;
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;

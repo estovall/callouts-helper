@@ -19,7 +19,7 @@ public static class Store
     static readonly Dictionary<string, DateTime> settleAt = new();     // file key -> when to look at it after a change
 
     public static long Rev => Interlocked.Read(ref rev);
-    public static event Action<string>? Notice;                        // a sentence for the player (the tray shows it)
+    public static event Action<string, bool>? Notice;                  // a sentence for the player, and whether they must act (then the tray shows it)
 
     public static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
     static string Key(GameDef g, FileDef f) => g.Id + "/" + f.Name;
@@ -197,9 +197,9 @@ public static class Store
                     var b = File.ReadAllBytes(p); var meta = File.ReadAllText(p + ".base").Split('\n'); var baseSha = meta[0]; var who = meta.Length > 1 ? meta[1] : "callouts.io";
                     var cur = Read(g, f); var curSha = cur == null ? "none" : Sha(cur);
                     File.Delete(p); File.Delete(p + ".base");
-                    if (baseSha != "any" && baseSha != curSha) { Notice?.Invoke($"{g.Name} changed {f.Name} while it was open, so the change from callouts.io was not made. Put it in again on callouts.io."); Bump(); continue; }
+                    if (baseSha != "any" && baseSha != curSha) { Notice?.Invoke($"{g.Name} changed {f.Name} while it was open, so the change from callouts.io was not made. Put it in again on callouts.io.", true); Bump(); continue; }
                     WriteNow(g, f, b, cur, who);
-                    Notice?.Invoke(f.Name.StartsWith("Loadout", StringComparison.OrdinalIgnoreCase) ? $"Your loadout is in {g.Name} now." : $"{f.Name} is changed in {g.Name} now.");
+                    Notice?.Invoke(f.Name.StartsWith("Loadout", StringComparison.OrdinalIgnoreCase) ? $"Your loadout is in {g.Name} now." : $"{f.Name} is changed in {g.Name} now.", false);
                 }
                 catch (Exception e) { Log.Write("pending: " + e.Message); }
             }
