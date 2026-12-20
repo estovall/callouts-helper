@@ -13,6 +13,7 @@ namespace CalloutsHelper;
 public static class Server
 {
     public static int Port { get; private set; }
+    public static DateTime LastSeen = DateTime.MinValue;                // (the last answer to a connected callouts.io page)
     static TcpListener? listener;
 
     public static bool Start()
@@ -127,6 +128,7 @@ public static class Server
 
         var token = q.Headers.TryGetValue("x-callouts-token", out var t) ? t : null;
         var paired = Settings.TokenOk(token);
+        if (paired) LastSeen = DateTime.UtcNow;                         // (for the tray icon's hover text: a callouts.io page is talking to the helper)
 
         if (q.Path == "/v1/hello" && q.Method == "GET")
         {

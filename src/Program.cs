@@ -23,6 +23,7 @@ public static class Program
             if (a == "--uninstall") { if (File.Exists(App.InstalledExe)) Install.UninstallAsk(); return 0; }
             // (for the release script: is a signed release in this folder one that this helper would install? 0: yes)
             if (a == "--verify-release" && args.Length > 1) return Updater.VerifyFolder(args[1]) ? 0 : 2;
+            if (a == "--print-tip") { Console.WriteLine(Ui.Tip()); return 0; }      // (the tray icon's hover text, for tests)
 
             if (!App.IsInstalledCopy && Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PORTABLE") != "1")
             {

@@ -34,11 +34,29 @@ public static class Ui
     static NOTIFYICONDATA Data(uint flags) => new()
     {
         cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = 1, uFlags = flags, uCallbackMessage = TrayMsg, hIcon = icon,
-        szTip = $"{App.Name} {App.Version}", szInfo = "", szInfoTitle = "",
+        szTip = tip, szInfo = "", szInfoTitle = "",
     };
+
+    // the hover text: whether a callouts.io page is connected and whether each game's files were found (the owner, 20 Dec 2026: so people
+    // see it is on and running). Read again every few seconds; the icon is told only when it changes.
+    static string tip = $"{App.Name} {App.Version}";
+    public static string Tip()
+    {
+        var lines = new List<string> { $"{App.Name} {App.Version}" };
+        var ago = DateTime.UtcNow - Server.LastSeen;
+        lines.Add(ago < TimeSpan.FromMinutes(2) ? "Connected to callouts.io" : Settings.TokenCount > 0 ? "Connected to callouts.io (no page open)" : "Not connected: open callouts.io");
+        foreach (var g in Games.All) lines.Add(!Directory.Exists(g.Root) ? $"{g.Name} not found" : Store.IsRunning(g) ? $"{g.Name} found, running" : $"{g.Name} found");
+        var t = string.Join("\n", lines); return t.Length > 127 ? t[..127] : t;
+    }
+    static void Refresh()
+    {
+        var t = Tip(); if (t == tip) return; tip = t;
+        var d = Data(NIF_TIP | NIF_SHOWTIP); Shell_NotifyIconW(NIM_MODIFY, ref d);
+    }
 
     static void AddIcon()
     {
+        tip = Tip();
         var d = Data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP); Shell_NotifyIconW(NIM_ADD, ref d);
         d.uVersion = 4; Shell_NotifyIconW(NIM_SETVERSION, ref d);
     }
@@ -50,7 +68,7 @@ public static class Ui
         RegisterClassExW(ref wc);
         hwnd = CreateWindowExW(0, "CalloutsHelperTray", App.Name, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
         taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
-        AddIcon();
+        AddIcon(); SetTimer(hwnd, (UIntPtr)1, 5000, IntPtr.Zero);
         if (!queue.IsEmpty) PostMessageW(hwnd, RunMsg, IntPtr.Zero, IntPtr.Zero);
         while (GetMessageW(out var m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessageW(ref m); }
         var del = Data(0); Shell_NotifyIconW(NIM_DELETE, ref del);
@@ -66,6 +84,7 @@ public static class Ui
             if (ev == WM_RBUTTONUP || ev == WM_LBUTTONUP) Menu();
             return IntPtr.Zero;
         }
+        if (msg == WM_TIMER) { try { Refresh(); } catch (Exception e) { Log.Write("tip: " + e.Message); } return IntPtr.Zero; }
         if (msg == taskbarCreated && taskbarCreated != 0) { AddIcon(); return IntPtr.Zero; }   // (Explorer restarted)
         return DefWindowProcW(h, msg, wp, lp);
     }
