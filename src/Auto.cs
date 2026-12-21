@@ -16,7 +16,7 @@ namespace CalloutsHelper;
 //     random id of this install. Never files, the whole log, or a recording.
 public static class Auto
 {
-    const string Page = "/me/#me-check";
+    const string Page = "/me/#game";
     // CALLOUTS_HELPER_REPORT_URL: another address for the reports (only when building and testing the helper)
     static readonly string ReportUrl = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_REPORT_URL") is { Length: > 0 } u ? u : "https://callouts.io/api/diag/report";
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -40,6 +40,14 @@ public static class Auto
         ("assert", new(@"Assertion failed|Fatal error!?\s*:?\s*\[File:", RegexOptions.IgnoreCase), "the game stopped itself on an error in its own code"),
         ("access", new(@"EXCEPTION_ACCESS_VIOLATION", RegexOptions.None), "the game used memory it did not have"),
     };
+    // What happened lately, for the callouts.io pages that are open (0.7.0, GET /v1/events): a page waiting on /v1/wait hears of it at once
+    static readonly List<JsonObject> events = new(); static long eventId;
+    public static void Event(GameDef g, string kind, IEnumerable<string> keys, string say)
+    {
+        lock (events) { events.Add(new JsonObject { ["id"] = ++eventId, ["at"] = DateTime.UtcNow.ToString("o"), ["game"] = g.Id, ["kind"] = kind, ["keys"] = new JsonArray(keys.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()), ["say"] = say }); while (events.Count > 30) events.RemoveAt(0); }
+        Store.Changed();
+    }
+    public static JsonArray Events(long since) { lock (events) return new JsonArray(events.Where(e => e["id"]!.GetValue<long>() > since).Select(e => (JsonNode?)e.DeepClone()).ToArray()); }
     public static List<string> KnownIn(string text) => Known.Where(x => x.re.IsMatch(text)).Select(x => x.k).ToList();
 
     public static void Start()
@@ -78,7 +86,7 @@ public static class Auto
         if ((r["firewall"]?["block"]?.GetValue<int>() ?? 0) > 0) items.Add("Windows Firewall blocks it");
         if ((r["beside"] as JsonArray)?.Any(x => x?["kind"]?.GetValue<string>() == "refused") == true) items.Add("a program the anti-cheat does not allow is running");
         var key = string.Join("|", items);
-        if (items.Count > 0 && key != Settings.Str("noted:" + g.Id)) { Settings.SetStr("noted:" + g.Id, key); Ui.SayOpen($"{g.Name}: {items[0]}{(items.Count > 1 ? $", and {items.Count - 1} more" : "")}. Click to see how to fix it.", App.Site + Page); }
+        if (items.Count > 0 && key != Settings.Str("noted:" + g.Id)) { Settings.SetStr("noted:" + g.Id, key); Event(g, "check", items, items[0]); Ui.SayOpen($"{g.Name}: {items[0]}{(items.Count > 1 ? $", and {items.Count - 1} more" : "")}. Click to see how to fix it.", App.Site + Page); }
         Send(g, st, null);
     }
 
@@ -91,6 +99,7 @@ public static class Auto
             if (!crashed && known.Count > 0)
             {
                 var say = Known.First(x => x.k == known[0]).say;
+                Event(g, "error", known, say);
                 Ui.SayOpen($"{g.Name}: {say}. Click to see what it means and what to try.", App.Site + Page);
             }
             if (crashed || known.Count > 0) Send(g, Check.StateOf(g), log);

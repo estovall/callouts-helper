@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -83,8 +84,9 @@ public static class Ui
         if (msg == TrayMsg)
         {
             var ev = (uint)(lp.ToInt64() & 0xFFFF);
-            if (ev == WM_RBUTTONUP || ev == WM_LBUTTONUP) Menu();
-            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; Open(u); }
+            if (ev == WM_RBUTTONUP) Menu();
+            if (ev == WM_LBUTTONUP) OpenApp(App.Site + "/me/#game");      // (0.7.0: a click on the icon opens the helper's window; right click, the menu)
+            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; OpenApp(u); }
             return IntPtr.Zero;
         }
         if (msg == WM_TIMER) { try { Refresh(); } catch (Exception e) { Log.Write("tip: " + e.Message); } return IntPtr.Zero; }
@@ -106,7 +108,7 @@ public static class Ui
         }
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
         Item(1, "Open my loadouts on callouts.io");
-        Item(10, "Check my game on callouts.io");
+        Item(10, "Open Callouts Helper");
         Item(2, "Undo the last change from callouts.io…", LastSiteChange() != null);
         Item(7, "Open the kept copies of the game's files");
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
@@ -132,7 +134,7 @@ public static class Ui
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
-            case 10: Open(App.Site + "/me/#me-check"); break;
+            case 10: OpenApp(App.Site + "/me/#game"); break;
             case 11: Settings.SendReports = !Settings.SendReports; break;
             case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
             case >= 200 and < 300 when id - 200 < Games.All.Length:
@@ -143,6 +145,24 @@ public static class Ui
     }
 
     public static void Open(string what) { try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true })?.Dispose(); } catch (Exception e) { Log.Write("open: " + e.Message); } }
+    // The helper's window (0.7.0; owner, 21 December 2026: "can we make the UI on the helper nicer?"): callouts.io's My game in an app
+    // window of the player's own browser (Chrome, Edge or Brave open a page "as an app": its own window, no address bar or tabs). The
+    // player's own browser, so the page has their sign-in and its connection to the helper. Any other browser: a normal tab.
+    public static void OpenApp(string url)
+    {
+        try
+        {
+            var prog = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId", null) as string ?? "";
+            string? exe(string name) => Microsoft.Win32.Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}", "", null) as string
+                                      ?? Microsoft.Win32.Registry.GetValue($@"HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}", "", null) as string;
+            var path = prog.StartsWith("ChromeHTML", StringComparison.OrdinalIgnoreCase) ? exe("chrome.exe") : prog.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase) ? exe("msedge.exe")
+                     : prog.StartsWith("BraveHTML", StringComparison.OrdinalIgnoreCase) ? exe("brave.exe") : null;
+            if (path != null && File.Exists(path) && Regex.IsMatch(url, "^https://callouts\\.io/"))
+            { Process.Start(new ProcessStartInfo(path, $"--app=\"{url}\"") { UseShellExecute = false })?.Dispose(); return; }
+        }
+        catch (Exception e) { Log.Write("app window: " + e.Message); }
+        Open(url);
+    }
 
     // the newest version written for the site, and the one before it (what undo puts back)
     static (GameDef g, FileDef f, Store.Version last, Store.Version before)? LastSiteChange()

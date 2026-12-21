@@ -349,12 +349,13 @@ public static class Check
             if (d == null || DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromMinutes(3)) { Auto.AfterSession(g, false); return; }
             lock (told) if (!told.Add(d.FullName)) return;
             Log.Write($"crash seen: {g.Name}, {d.Name}");
-            Ui.SayOpen($"{g.Name} crashed. Click to see what happened and what to try.", App.Site + "/me/#me-check");
-            Changed(); Auto.AfterSession(g, true);
+            Ui.SayOpen($"{g.Name} crashed. Click to see what happened and what to try.", App.Site + "/me/#game");
+            Auto.Event(g, "crash", KnownInCrash(d), "crashed"); Changed(); Auto.AfterSession(g, true);
         }
         catch (Exception e) { Log.Write("crash watch: " + e.Message); }
     }
     static void Changed() => Store.Changed();
+    static IEnumerable<string> KnownInCrash(DirectoryInfo d) { try { var x = d.GetFiles("CrashContext.runtime-xml").FirstOrDefault(); return x == null ? Array.Empty<string>() : Auto.KnownIn(File.ReadAllText(x.FullName)); } catch { return Array.Empty<string>(); } }
 
     public static bool OpenCrash(GameDef g, string id)
     {
