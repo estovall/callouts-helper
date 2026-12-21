@@ -87,10 +87,12 @@ public static class Updater
     {
         var dir = App.InstallDir; var cur = App.InstalledExe; var neu = Path.Combine(dir, "CalloutsHelper.new.exe"); var old = Path.Combine(dir, "CalloutsHelper.old.exe");
         File.WriteAllBytes(neu, exe);
-        try { if (File.Exists(old)) File.Delete(old); } catch { }
-        File.Move(cur, old);
-        try { File.Move(neu, cur); }
-        catch { File.Move(old, cur); throw; }
+        // (an antivirus reads a program just written before letting go of it: the renames are tried again for up to 20 seconds)
+        static void Retry(Action a) { for (var i = 0; ; i++) { try { a(); return; } catch (IOException) when (i < 40) { Thread.Sleep(500); } catch (UnauthorizedAccessException) when (i < 40) { Thread.Sleep(500); } } }
+        try { if (File.Exists(old)) Retry(() => File.Delete(old)); } catch { }
+        Retry(() => File.Move(cur, old));
+        try { Retry(() => File.Move(neu, cur)); }
+        catch { Retry(() => File.Move(old, cur)); throw; }
         Install.WriteUninstallEntry(ver);
         Log.Write($"updated to {ver}");
         Process.Start(new ProcessStartInfo(cur, "--after-update") { UseShellExecute = false })?.Dispose();
