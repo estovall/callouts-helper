@@ -1,0 +1,168 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using Microsoft.Web.WebView2.Core;
+using static CalloutsHelper.Native;
+
+namespace CalloutsHelper;
+
+// The helper's own panel (0.10.0; owner, 21 December 2026: "why cant we do something like this where it has its own custom UI, i dont
+// like it opening a new window because it opens the default browser which in my case is signed into the wrong account"). A dark panel
+// above the clock, like other tray programs': drawn by WebView2 (the page engine that comes with Windows 10 and 11) inside the helper
+// itself, from Panel.html in the program. It has no account and loads nothing from the internet: everything in it comes from the helper
+// (this bridge). It hides when it loses the focus, as tray panels do.
+public static class Panel
+{
+    static IntPtr wnd; static CoreWebView2Controller? ctl; static CoreWebView2? wv; static bool starting;
+    static readonly WndProc proc = Proc;
+    const uint WM_ACTIVATE = 0x0006, WM_SIZE = 0x0005, WM_DPICHANGED = 0x02E0;
+
+    // the main thread's own SynchronizationContext, so WebView2's awaits come back to the thread that owns it (the helper has a plain message loop)
+    sealed class UiSync : SynchronizationContext { public override void Post(SendOrPostCallback d, object? s) => Ui.Post(() => d(s)); public override void Send(SendOrPostCallback d, object? s) => d(s); }
+
+    // (a click on the icon while the panel is open first takes the focus from it, which hides it: that click must not open it again)
+    static long hidAt;
+    public static void Toggle() { if (wnd != IntPtr.Zero && IsWindowVisible(wnd)) Hide(); else if (Environment.TickCount64 - hidAt > 400) Show(); }
+    public static void Hide() { if (wnd != IntPtr.Zero) ShowWindow(wnd, 0); }
+
+    public static async void Show()
+    {
+        try
+        {
+            if (SynchronizationContext.Current is not UiSync) SynchronizationContext.SetSynchronizationContext(new UiSync());
+            if (wnd == IntPtr.Zero) Create();
+            Place(); ShowWindow(wnd, 5); SetForegroundWindow(wnd);
+            if (ctl == null && !starting)
+            {
+                starting = true;
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "panel"));
+                ctl = await env.CreateCoreWebView2ControllerAsync(wnd);
+                ctl.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 14, 14, 16);
+                wv = ctl.CoreWebView2;
+                var s = wv.Settings; s.AreDevToolsEnabled = false; s.AreDefaultContextMenusEnabled = false; s.IsStatusBarEnabled = false; s.IsZoomControlEnabled = false; s.AreBrowserAcceleratorKeysEnabled = false;
+                wv.WebMessageReceived += (_, e) => { try { Message(JsonNode.Parse(e.WebMessageAsJson) as JsonObject); } catch (Exception x) { Log.Write("panel: " + x.Message); } };
+                wv.NewWindowRequested += (_, e) => { e.Handled = true; if (e.Uri.StartsWith("https://callouts.io/")) Ui.Open(e.Uri); };
+                wv.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("data:") && !e.Uri.StartsWith("about:")) { e.Cancel = true; if (e.Uri.StartsWith("https://callouts.io/")) Ui.Open(e.Uri); } };
+                Fit();
+                using var st = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Panel.html")!; using var rd = new StreamReader(st);
+                wv.NavigateToString(rd.ReadToEnd());
+                starting = false;
+                // CALLOUTS_HELPER_PANEL_SHOT: a picture of the panel 4 seconds after it opens (only when building and testing the helper)
+                if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 } shot)
+                    _ = Task.Delay(4000).ContinueWith(_ => Ui.Post(async () => { try { using var fs = File.Create(shot); await wv!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs); Log.Write("panel picture: " + shot);
+                        // CALLOUTS_HELPER_PANEL_CLICK: then a button pressed by script, and a second picture 25 seconds later (testing only)
+                        if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_CLICK") is { Length: > 0 } sel)
+                        {
+                            await wv!.ExecuteScriptAsync("document.querySelector(" + "'" + sel.Replace("'", "\\'") + "'" + ").click()");
+                            _ = Task.Delay(3000).ContinueWith(_ => Ui.Post(async () => { try { using var f2 = File.Create(shot.Replace(".png", "-2.png")); await wv!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f2); Log.Write("panel picture 2"); } catch (Exception x) { Log.Write("panel picture 2: " + x.Message); } }));
+                        }
+                    } catch (Exception x) { Log.Write("panel picture: " + x.Message); } }));
+            }
+            else Push();
+        }
+        catch (Exception e)
+        {
+            starting = false; Log.Write("panel: " + e.Message);
+            Hide(); Ui.OpenApp(App.Site + "/me/#game");      // (no WebView2 on this PC: the page in the browser, as before)
+        }
+    }
+
+    static void Create()
+    {
+        var wc = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = GetModuleHandleW(null), lpszClassName = "CalloutsHelperPanel" };
+        RegisterClassExW(ref wc);
+        // WS_POPUP, no frame; a tool window (not in the taskbar or Alt+Tab), always on top
+        wnd = CreateWindowExW(0x00000080 | 0x00000008, "CalloutsHelperPanel", App.Name, 0x80000000, 0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
+        var round = 2; DwmSetWindowAttribute(wnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, 4);      // (Windows 11: rounded corners)
+        var dark = 1; DwmSetWindowAttribute(wnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, 4);
+    }
+
+    // above the clock: the bottom right of the screen's work area (the taskbar left out), sized for the screen's scale
+    static void Place()
+    {
+        var wa = new RECT(); SystemParametersInfoW(0x0030 /* SPI_GETWORKAREA */, 0, ref wa, 0);
+        var dpi = GetDpiForWindow(wnd); var k = dpi > 0 ? dpi / 96.0 : 1.0;
+        int w = (int)(392 * k), h = Math.Min((int)(640 * k), wa.Bottom - wa.Top - (int)(24 * k)), m = (int)(12 * k);
+        SetWindowPos(wnd, new IntPtr(-1), wa.Right - w - m, wa.Bottom - h - m, w, h, 0x0040 /* SWP_SHOWWINDOW */);
+        if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 }) Log.Write($"panel placed at {wa.Right - w - m},{wa.Bottom - h - m} size {w}x{h}, work area {wa.Right}x{wa.Bottom}");
+        Fit();
+    }
+    static void Fit() { if (ctl == null || wnd == IntPtr.Zero) return; GetClientRect(wnd, out var r); ctl.Bounds = new System.Drawing.Rectangle(0, 0, r.Right - r.Left, r.Bottom - r.Top); }
+
+    static IntPtr Proc(IntPtr h, uint msg, IntPtr wp, IntPtr lp)
+    {
+        if (msg == WM_ACTIVATE && (wp.ToInt64() & 0xFFFF) == 0) { if (IsWindowVisible(h)) hidAt = Environment.TickCount64; ShowWindow(h, 0); return IntPtr.Zero; }      // (it lost the focus: it hides, like the clock's own panels)
+        if (msg == WM_SIZE || msg == WM_DPICHANGED) { Fit(); }
+        if (msg == WM_CLOSE) { ShowWindow(h, 0); return IntPtr.Zero; }
+        return DefWindowProcW(h, msg, wp, lp);
+    }
+
+    // ---- the bridge: the page asks (postMessage), the helper answers with its state
+    // (always on the main thread, which owns the page: an await in Message can come back on another thread)
+    static void Send(JsonObject o) { var json = o.ToJsonString(); Ui.Post(() => { try { wv?.PostWebMessageAsJson(json); } catch (Exception e) { Log.Write("panel: " + e.Message); } }); }
+    public static void Push() { if (wv != null && wnd != IntPtr.Zero && IsWindowVisible(wnd)) Send(new JsonObject { ["state"] = State() }); }      // (State reads the helper's own data: any thread)
+
+    static JsonObject State()
+    {
+        var games = new JsonArray();
+        foreach (var g in Games.All)
+        {
+            if (!g.Found()) continue;
+            var st = Check.StateOf(g); var r = st["result"] as JsonObject;
+            var o = new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["running"] = Store.IsRunning(g), ["checking"] = st["running"]?.GetValue<bool>() == true, ["at"] = st["at"]?.DeepClone(),
+                ["eac"] = g.AntiCheat == "eac", ["hosted"] = g.Id == "bodycam", ["settings"] = g.Files.Any(f => f.Name == "GameUserSettings.ini") };
+            if (r != null && r["found"]?.GetValue<bool>() != false && r["error"] == null)
+            {
+                var e = r["eac"] as JsonObject;
+                o["eacOk"] = e == null ? null : e["service"]?.GetValue<string>() == "ok" && e["forGame"]?.GetValue<bool>() == true;
+                o["risky"] = (r["extra"] as JsonArray)?.Count(x => x?["risky"]?.GetValue<bool>() == true) ?? 0;
+                o["files"] = ((r["missing"] as JsonArray)?.Count ?? 0) + ((r["wrong"] as JsonArray)?.Count ?? 0);
+                o["fwBlock"] = r["firewall"]?["block"]?.GetValue<int>() ?? 0;
+                o["beside"] = new JsonArray(((r["beside"] as JsonArray) ?? new()).Where(b => b?["kind"]?.GetValue<string>() is "refused" or "vpn").Select(b => b!.DeepClone()).ToArray());
+            }
+            var crash = Check.Crashes(g).FirstOrDefault(); if (crash != null) o["crash"] = new JsonObject { ["at"] = crash["at"]?.DeepClone(), ["error"] = crash["error"]?.DeepClone(), ["known"] = new JsonArray(Auto.KnownIn(crash["error"]?.GetValue<string>() ?? "", g).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
+            games.Add((JsonNode)o);
+        }
+        return new JsonObject
+        {
+            ["version"] = App.Version, ["connected"] = DateTime.UtcNow - Server.LastSeen < TimeSpan.FromMinutes(2), ["games"] = games, ["events"] = Auto.Events(0),
+            ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
+        };
+    }
+
+    static async void Message(JsonObject? m)
+    {
+        if (m == null) return; var cmd = m["cmd"]?.GetValue<string>() ?? ""; var g = Games.Get(m["game"]?.GetValue<string>()); JsonObject? said = null;
+        void Say(int code, string msg) => said = new JsonObject { ["say"] = msg, ["bad"] = code is not (200 or 202), ["for"] = cmd, ["game"] = g?.Id };
+        switch (cmd)
+        {
+            case "state": break;
+            case "check": if (g != null) Check.Start(g, false); break;
+            case "verify": if (g != null) { Check.Verify(g); Say(200, "Steam is checking the game's files."); } break;
+            case "eac": if (g != null) { var (c, s) = await Check.RepairEac(g); Say(c, s); Check.Start(g, false); } break;
+            case "firewall": if (g != null) { var (c, s) = await Pc.FixFirewall(g); Say(c, s); Check.Start(g, false); } break;
+            case "caches": if (g != null) { var (c, s) = Check.ClearCaches(g); Say(c, s); } break;
+            case "launch": if (g != null) { if (!Store.IsRunning(g)) Play.Launch(g); Say(200, $"Starting {g.Name} through Steam."); } break;
+            case "open": { var u = m["url"]?.GetValue<string>() ?? ""; if (u.StartsWith("https://callouts.io/")) { Ui.Open(u); Hide(); } break; }
+            case "set":
+                {
+                    var k = m["key"]?.GetValue<string>(); var v = m["on"]?.GetValue<bool>() == true;
+                    if (k == "sendReports") Settings.SendReports = v; else if (k == "autoUpdate") Settings.AutoUpdate = v;
+                    else if (k == "startWithWindows") { Settings.StartWithWindows = v; Install.SetStartWithWindows(v); }
+                    break;
+                }
+            case "update": _ = Task.Run(() => Updater.Check(true)); break;
+            case "hide": Hide(); return;
+            case "quit": Hide(); Ui.Quit(); return;
+        }
+        var o = new JsonObject { ["state"] = State(), ["for"] = cmd }; if (said != null) o["said"] = said; Send(o);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint a, uint b, ref RECT r, uint c);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
+}

@@ -85,8 +85,8 @@ public static class Ui
         {
             var ev = (uint)(lp.ToInt64() & 0xFFFF);
             if (ev == WM_RBUTTONUP) Menu();
-            if (ev == WM_LBUTTONUP) OpenApp(App.Site + "/me/#game");      // (0.7.0: a click on the icon opens the helper's window; right click, the menu)
-            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; OpenApp(u); }
+            if (ev == WM_LBUTTONUP) Panel.Toggle();      // (0.10.0: a click on the icon opens the helper's own panel; right click, the menu)
+            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; Panel.Show(); }
             return IntPtr.Zero;
         }
         if (msg == WM_TIMER) { try { Refresh(); } catch (Exception e) { Log.Write("tip: " + e.Message); } return IntPtr.Zero; }
@@ -134,7 +134,7 @@ public static class Ui
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
-            case 10: OpenApp(App.Site + "/me/#game"); break;
+            case 10: Panel.Show(); break;
             case 11: Settings.SendReports = !Settings.SendReports; break;
             case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
             case >= 200 and < 300 when id - 200 < Games.All.Length:

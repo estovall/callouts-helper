@@ -50,7 +50,8 @@ public static class Program
             Store.Start();
             if (!Server.Start()) { Ui.Tell("Callouts Helper could not start: another program is using its ports (47615 to 47617).", true); return 1; }
             Updater.Start();
-            Auto.Start();      // (0.6.1: the daily check, notes after a session, reports)
+            Auto.Start();
+            if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 }) _ = Task.Delay(3000).ContinueWith(_ => Ui.Post(Panel.Show));      // (test: the panel opens by itself)      // (0.6.1: the daily check, notes after a session, reports)
             Ui.Run();
             return 0;
         }

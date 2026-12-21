@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CalloutsHelper</AssemblyName>
     <RootNamespace>CalloutsHelper</RootNamespace>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
     <Product>Callouts Helper</Product>
     <Company>callouts.io</Company>
     <Description>Callouts Helper</Description>
@@ -21,10 +21,17 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishTrimmed>true</PublishTrimmed>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebuggerSupport>false</DebuggerSupport>
     <!-- the Start menu shortcut is made through Windows' own shell link object (Install.cs) -->
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <!-- the panel's page, built into the program; WebView2's own code kept whole by the trimmer, its loader packed in the one file -->
+    <EmbeddedResource Include="Panel.html" LogicalName="CalloutsHelper.Panel.html" />
+    <TrimmerRootAssembly Include="Microsoft.Web.WebView2.Core" />
+  </ItemGroup>
 </Project>
