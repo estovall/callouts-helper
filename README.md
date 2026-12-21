@@ -20,7 +20,17 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
 - **Starts games and joins lobbies through Steam.** It gives Steam the same `steam://` address the Play button or a lobby invite uses (`steam://rungameid/2406770`, `steam://joinlobby/2406770/...`), so Steam starts the game its normal way, Easy Anti-Cheat included. Only lobbies of the game asked for are accepted.
 - **Restarts the game to put a change in, only when the player asks.** It sends the game's window the message its X button sends, waits for the game to close (it never ends the process), makes the waiting change, and has Steam start the game again. If the game has not closed after 25 seconds, it says so and the change goes in whenever the player quits.
 - **Never touches the running game.** No reading of game memory, no injecting. It only looks at the list of running programs and windows. Bodycam uses Easy Anti-Cheat; the helper does what a player does by hand with the save files and the Steam library.
-- **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself only contacts GitHub, to look for updates.
+- **Checks the game's folder, when the player asks (0.5.0).** "Check my game" on callouts.io's My Callouts page ([src/Check.cs](src/Check.cs)):
+  - finds the game through Steam's own list of libraries, and its build number in Steam's `appmanifest` file;
+  - compares the folder with the list of every file that Steam build installs. callouts.io makes that list from a real Steam download ([tools/game-files.mjs](tools/game-files.mjs)) and signs it with the update key; the helper refuses a list whose signature is wrong. It reports extra files (mods, ReShade, `dxgi.dll` and similar "boost" files, which Steam's own file check leaves), missing files and changed files. The quick check reads the program files in full and the big data files by size; the full check reads every file;
+  - reads whether Easy Anti-Cheat's service is installed and set up for the game (the registry, and the game's own `EasyAntiCheat_EOS_Setup.exe verify-installation`; no administrator rights).
+- **Fixes only what the player presses, only while the game is closed.**
+  - *Move extra files out:* moves the ticked files the check found into `%LOCALAPPDATA%\Callouts Helper\set-aside`, never deletes them; "Put them back" returns them.
+  - *Let Steam repair them:* opens Steam's own "Verify integrity of game files" (`steam://validate/2406770`).
+  - *Repair the anti-cheat:* runs the game's own `EasyAntiCheat_EOS_Setup.exe` (`repair`, then `install <the game's product id>`) and sets the service back to start on demand if it was disabled. Windows asks the player for administrator rights once. It runs only if that program's SHA-256 matches the signed list.
+  - *Empty the shader caches:* deletes the graphics drivers' shader cache files (NVIDIA, AMD, Intel and DirectX's under `%LOCALAPPDATA%`); the drivers rebuild them.
+  - *The game's log:* shows the game's newest log on the page, for the player to copy.
+- **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, only to fetch the signed list of a game's files for the check.
 
 ## Installing and removing
 
@@ -71,6 +81,11 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `POST /v1/launch?game=` | Starts the game through Steam (nothing if it is running) |
 | `POST /v1/join?game=&url=steam://joinlobby/...` | Joins that lobby through Steam |
 | `POST /v1/restart?game=` | Closes the game, puts in the change that waits for it, starts it again (only when a change waits) |
+
+| `POST /v1/check/start?game=[&full=1]`, `GET /v1/check?game=` | Starts the check of the game's folder; how far it is, its result, and the files moved out earlier |
+| `POST /v1/fix/aside?game=` (body `{"paths":[...]}`), `POST /v1/aside/back?game=&id=` | Moves extra files the last check found out of the game's folder; puts a set back |
+| `POST /v1/fix/verify?game=`, `POST /v1/fix/eac?game=`, `POST /v1/fix/caches?game=` | Steam's file check; the anti-cheat repair; the shader caches |
+| `GET /v1/gamelog?game=` | The game's newest log (its last 1 MB) |
 
 `GET /v1/hello` and `POST /v1/pair` work without a key.
 

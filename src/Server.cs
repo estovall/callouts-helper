@@ -183,6 +183,50 @@ public static class Server
             await Json(s, q, 202, new JsonObject { ["done"] = false, ["restarting"] = true }); return;
         }
 
+        // "Check my game" and its fixes (Check.cs); each fix only when the player presses it on the page
+        if (q.Path.StartsWith("/v1/check") || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash"))
+        {
+            var cg = Games.Get(q.Query.GetValueOrDefault("game"));
+            if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
+            if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/crash/open" && q.Method == "POST") { var ok = Check.OpenCrash(cg, q.Query.GetValueOrDefault("id") ?? ""); await (ok ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, 404, "That crash is not there any more.", "missing")); return; }
+            if (q.Path == "/v1/check/start" && q.Method == "POST")
+            {
+                var started = Check.Start(cg, q.Query.GetValueOrDefault("full") == "1");
+                await Json(s, q, started ? 202 : 409, new JsonObject { ["started"] = started }); return;
+            }
+            if (q.Path == "/v1/fix/aside" && q.Method == "POST")
+            {
+                var paths = new List<string>();
+                try { if (JsonNode.Parse(q.Body)?["paths"] is JsonArray pa) foreach (var p in pa) if (p?.GetValue<string>() is { Length: > 0 } ps) paths.Add(ps); } catch { }
+                var (code, msg, moved) = Check.SetAside(cg, paths);
+                await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["moved"] = moved, ["say"] = msg }) : Err(s, q, code, msg, "aside")); return;
+            }
+            if (q.Path == "/v1/aside/back" && q.Method == "POST")
+            {
+                var (code, msg) = Check.PutBack(cg, q.Query.GetValueOrDefault("id") ?? "");
+                await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg }) : Err(s, q, code, msg, "back")); return;
+            }
+            if (q.Path == "/v1/fix/verify" && q.Method == "POST") { Check.Verify(cg); await Json(s, q, 200, new JsonObject { ["done"] = true }); return; }
+            if (q.Path == "/v1/fix/eac" && q.Method == "POST")
+            {
+                var (code, msg) = await Check.RepairEac(cg);
+                await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg }) : Err(s, q, code, msg, "eac")); return;
+            }
+            if (q.Path == "/v1/fix/caches" && q.Method == "POST")
+            {
+                var (code, msg) = Check.ClearCaches(cg);
+                await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg }) : Err(s, q, code, msg, "caches")); return;
+            }
+            if (q.Path == "/v1/gamelog" && q.Method == "GET")
+            {
+                var (text, name) = Check.GameLog(cg);
+                if (text == null) { await Err(s, q, 404, $"{cg.Name} has not written a log yet. Start it once.", "missing"); return; }
+                await Json(s, q, 200, new JsonObject { ["name"] = name, ["text"] = text }); return;
+            }
+            await Err(s, q, 404, "Not here.", "path"); return;
+        }
+
         var game = Games.Get(q.Query.GetValueOrDefault("game")); var file = game?.File(q.Query.GetValueOrDefault("name") ?? "");
         if (game == null || file == null) { await Err(s, q, 404, "Callouts Helper does not look at that file.", "unknown"); return; }
 
