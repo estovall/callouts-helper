@@ -103,6 +103,7 @@ public static class Ui
         }
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
         Item(1, "Open my loadouts on callouts.io");
+        Item(10, "Check my game on callouts.io");
         Item(2, "Undo the last change from callouts.io…", LastSiteChange() != null);
         Item(7, "Open the kept copies of the game's files");
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
@@ -127,6 +128,7 @@ public static class Ui
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
+            case 10: Open(App.Site + "/me/#me-check"); break;
             case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
             case >= 200 and < 300 when id - 200 < Games.All.Length:
                 var rg = Games.All[id - 200];
