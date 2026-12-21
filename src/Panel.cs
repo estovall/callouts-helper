@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
@@ -37,7 +37,7 @@ public static class Panel
                 starting = true;
                 var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "panel"));
                 ctl = await env.CreateCoreWebView2ControllerAsync(wnd);
-                ctl.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 14, 14, 16);
+                ctl.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 10, 9, 8);
                 wv = ctl.CoreWebView2;
                 var s = wv.Settings; s.AreDevToolsEnabled = false; s.AreDefaultContextMenusEnabled = false; s.IsStatusBarEnabled = false; s.IsZoomControlEnabled = false; s.AreBrowserAcceleratorKeysEnabled = false;
                 wv.WebMessageReceived += (_, e) => { try { Message(JsonNode.Parse(e.WebMessageAsJson) as JsonObject); } catch (Exception x) { Log.Write("panel: " + x.Message); } };
@@ -45,7 +45,8 @@ public static class Panel
                 wv.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("data:") && !e.Uri.StartsWith("about:")) { e.Cancel = true; if (e.Uri.StartsWith("https://callouts.io/")) Ui.Open(e.Uri); } };
                 Fit();
                 using var st = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Panel.html")!; using var rd = new StreamReader(st);
-                wv.NavigateToString(rd.ReadToEnd());
+                string font = ""; using (var fs = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Inter.woff2")) if (fs != null) { using var ms = new MemoryStream(); fs.CopyTo(ms); font = Convert.ToBase64String(ms.ToArray()); }
+                wv.NavigateToString(rd.ReadToEnd().Replace("__INTER__", font));      // (the site's typeface, from inside the program)
                 starting = false;
                 // CALLOUTS_HELPER_PANEL_SHOT: a picture of the panel 4 seconds after it opens (only when building and testing the helper)
                 if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 } shot)
