@@ -22,5 +22,11 @@ try {
   if ($check.ExitCode -ne 0) { throw "The helper does not accept this release (exit $($check.ExitCode))." }
   gh release upload $Tag (Join-Path $dir "CalloutsHelper.json") (Join-Path $dir "CalloutsHelper.json.sig") --clobber
   gh release edit $Tag --draft=false --latest
+  # (the site's Helper page shows the newest version, its size and date from this file; it is site data, outside git)
+  $site = "C:\callouts\site\data\helper"
+  if (Test-Path $site) {
+    $o = [ordered]@{ version = $Tag.TrimStart("v"); size = (Get-Item $exe).Length; date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd"); url = "https://github.com/estovall/callouts-helper/releases/latest/download/CalloutsHelper.exe" }
+    [IO.File]::WriteAllText((Join-Path $site "latest.json"), ($o | ConvertTo-Json -Compress))
+  }
   "Published $Tag."
 } finally { Pop-Location }
