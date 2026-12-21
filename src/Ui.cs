@@ -111,6 +111,7 @@ public static class Ui
         Item(7, "Open the kept copies of the game's files");
         AppendMenuW(m, MF_SEPARATOR, UIntPtr.Zero, null);
         Item(3, "Start with Windows", true, Settings.StartWithWindows);
+        Item(11, "Send problem reports to callouts.io", true, Settings.SendReports);
         Item(4, "Install updates by themselves", App.UpdateRepo.Length > 0, Settings.AutoUpdate && App.UpdateRepo.Length > 0);
         Item(5, "Check for updates now", App.UpdateRepo.Length > 0 && App.IsInstalledCopy);
         Item(6, $"Disconnect the browsers ({Settings.TokenCount})", Settings.TokenCount > 0);
@@ -132,6 +133,7 @@ public static class Ui
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
             case 10: Open(App.Site + "/me/#me-check"); break;
+            case 11: Settings.SendReports = !Settings.SendReports; break;
             case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
             case >= 200 and < 300 when id - 200 < Games.All.Length:
                 var rg = Games.All[id - 200];

@@ -184,10 +184,11 @@ public static class Server
         }
 
         // "Check my game" and its fixes (Check.cs); each fix only when the player presses it on the page
-        if (q.Path.StartsWith("/v1/check") || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
+        if (q.Path.StartsWith("/v1/check") || q.Path == "/v1/pc" || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
         {
             var cg = Games.Get(q.Query.GetValueOrDefault("game"));
             if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
+            if (q.Path == "/v1/pc" && q.Method == "GET") { var (pdir, _) = Check.Install(cg); await Json(s, q, 200, Pc.Details(pdir)); return; }      // (0.6.1: for the settings page's Optimize, without a whole check)
             if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); st["netlog"] = Net.LogOn(cg); st["capture"] = Net.State(); await Json(s, q, 200, st); return; }
             if (q.Path == "/v1/fix/firewall" && q.Method == "POST")
             {

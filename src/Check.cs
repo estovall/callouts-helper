@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -108,7 +109,7 @@ public static class Check
     }
 
     // Files a game's folder gets that are not the game's but are harmless, never reported: Steam's and Windows' own.
-    static bool Harmless(string rel) => rel.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) || rel.EndsWith("/desktop.ini", StringComparison.OrdinalIgnoreCase) || rel.EndsWith("Thumbs.db", StringComparison.OrdinalIgnoreCase);
+    static bool Harmless(string rel) => rel.StartsWith("_CommonRedist/", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(rel, "^[^/]+/Saved/", RegexOptions.IgnoreCase) || rel.EndsWith("steam_autocloud.vdf", StringComparison.OrdinalIgnoreCase) || rel.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) || rel.EndsWith("/desktop.ini", StringComparison.OrdinalIgnoreCase) || rel.EndsWith("Thumbs.db", StringComparison.OrdinalIgnoreCase);
     // Kinds of extra file that load into the game or change it (the ones that trouble the anti-cheat and cause crashes)
     static bool Risky(string rel) { var x = Path.GetExtension(rel).ToLowerInvariant(); return x is ".dll" or ".asi" or ".exe" or ".pak" or ".ucas" or ".utoc" or ".sig" or ".ini" or ".fx" or ".fxh" or ".addon64" or ".addon"; }
 
@@ -143,7 +144,7 @@ public static class Check
                 if (!string.Equals(h, e.H, StringComparison.OrdinalIgnoreCase)) wrong.Add((JsonNode)new JsonObject { ["p"] = rel, ["why"] = "content" });
             }
         }
-        foreach (var e in list.Values) if (!seen.Contains(e.P) && !wrong.Any(w => w!["p"]!.GetValue<string>() == e.P)) missing.Add((JsonNode)new JsonObject { ["p"] = e.P, ["s"] = e.S });
+        foreach (var e in list.Values) if (!seen.Contains(e.P) && !Harmless(e.P) && !wrong.Any(w => w!["p"]!.GetValue<string>() == e.P)) missing.Add((JsonNode)new JsonObject { ["p"] = e.P, ["s"] = e.S });
         res["files"] = list.Count; res["extra"] = extra; res["missing"] = missing; res["wrong"] = wrong;
         return res;
     }
@@ -343,13 +344,13 @@ public static class Check
     {
         try
         {
-            var root = CrashRoot(g); if (!Directory.Exists(root)) return;
+            var root = CrashRoot(g); if (!Directory.Exists(root)) { Auto.AfterSession(g, false); return; }
             var d = new DirectoryInfo(root).GetDirectories().OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
-            if (d == null || DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromMinutes(3)) return;
+            if (d == null || DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromMinutes(3)) { Auto.AfterSession(g, false); return; }
             lock (told) if (!told.Add(d.FullName)) return;
             Log.Write($"crash seen: {g.Name}, {d.Name}");
             Ui.SayOpen($"{g.Name} crashed. Click to see what happened and what to try.", App.Site + "/me/#me-check");
-            Changed();
+            Changed(); Auto.AfterSession(g, true);
         }
         catch (Exception e) { Log.Write("crash watch: " + e.Message); }
     }

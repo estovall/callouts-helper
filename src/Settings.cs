@@ -49,6 +49,15 @@ public static class Settings
 
     public static bool AutoUpdate { get => Flag("autoUpdate", true); set => SetFlag("autoUpdate", value); }
     public static bool StartWithWindows { get => Flag("startWithWindows", true); set => SetFlag("startWithWindows", value); }
+    // 0.6.1: problem reports to callouts.io (on unless the player turns it off in the tray menu), a random id of this install, and
+    // what the last note by the clock said (so the same problems are not told twice)
+    public static bool SendReports { get => Flag("sendReports", true); set => SetFlag("sendReports", value); }
+    public static string ReportId
+    {
+        get { lock (Gate) { if (D["reportId"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length >= 12) return s; var id = "h" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant(); D["reportId"] = id; Save(); return id; } }
+    }
+    public static string Str(string k) { lock (Gate) return D[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : ""; }
+    public static void SetStr(string k, string v) { lock (Gate) { D[k] = v; Save(); } }
 
     // Pages from another address that may use the helper too: only for testing the site on the builder's own PC
     // (an address such as http://127.0.0.1:8932). Set by hand in settings.json; the helper never adds one itself.

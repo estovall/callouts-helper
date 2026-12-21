@@ -38,7 +38,12 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - *Windows Firewall:* the inbound rules for the game's programs (read with PowerShell's `Get-NetFirewallApplicationFilter` / `Get-NetFirewallRule`). A match is hosted on a player's PC, so a blocked game cannot be joined. *Let the game through the firewall* removes the game's inbound rules and adds one that allows it, in one elevated `netsh` run (Windows asks once).
   - *Programs beside the game:* only the names on a fixed list in the source (overlays, screen and network recorders, tools the anti-cheat refuses, VPN adapters that are up).
   - *Crash watcher:* a few seconds after the game closes, a crash folder written in the last three minutes means it crashed; a note by the clock says so, and clicking it opens the explained crash on My Callouts.
-- **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, only to fetch the signed list of a game's files for the check.
+- **By itself (0.6.1)** ([src/Auto.cs](src/Auto.cs)):
+  - after each game session it reads the game's log for known errors (anti-cheat kicks, dropped connections, graphics card crashes and hangs, out of memory) and puts a note by the clock; clicking it opens the explanation on My Callouts;
+  - two minutes after it starts, once a day, and when Steam has updated the game, it runs the quick check (never while the game runs) and puts a note up when something new needs the player;
+  - after either, it sends a problem report to callouts.io unless *Send problem reports to callouts.io* is off in the tray menu: the check's results (file names), the anti-cheat's state, crash errors and the program files in them, the log's known errors with only those lines, and the PC's details, under a random id made for this install. Never files, the whole log, or a connection recording.
+  - Steam's installers (`_CommonRedist`) and what the game and Steam Cloud write under `Saved` are not counted as the game's files.
+- **Sends nothing else anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, to fetch the signed list of a game's files and to send the problem reports above.
 
 ## Installing and removing
 
@@ -94,6 +99,7 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `POST /v1/fix/aside?game=` (body `{"paths":[...]}`), `POST /v1/aside/back?game=&id=` | Moves extra files the last check found out of the game's folder; puts a set back |
 | `POST /v1/fix/verify?game=`, `POST /v1/fix/eac?game=`, `POST /v1/fix/caches?game=` | Steam's file check; the anti-cheat repair; the shader caches |
 | `GET /v1/gamelog?game=` | The game's newest log (its last 1 MB) |
+| `GET /v1/pc?game=` | The PC's details (0.6.1) |
 | `POST /v1/crash/open?game=&id=` | Opens a crash's folder |
 | `POST /v1/fix/firewall?game=` | Lets the game's programs through Windows Firewall |
 | `POST /v1/fix/netlog?game=&on=1\|0` | The detailed network log on or off |

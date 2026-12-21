@@ -75,7 +75,7 @@ public static class Updater
             if (exe.Length != size || Store.Sha(exe) != sha) { Log.Write("update: the download does not match its signed description"); if (byHand) Ui.Tell("The download was not complete. Try again later.", true); return; }
             Apply(exe, ver);
         }
-        catch (Exception e) { Log.Write("update: " + e.Message); if (byHand) Ui.Tell("Could not look for updates just now. Try again later.", true); }
+        catch (Exception e) { Log.Write("update: " + e); if (byHand) Ui.Tell("The update did not work: " + e.GetBaseException().Message + "\n\nYou can also download the newest Callouts Helper from callouts.io and run it: it installs over this one.", true); }
         finally { Interlocked.Exchange(ref busy, 0); }
     }
 
