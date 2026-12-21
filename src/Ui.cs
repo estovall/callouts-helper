@@ -48,7 +48,7 @@ public static class Ui
         var lines = new List<string> { $"{App.Name} {App.Version}" };
         var ago = DateTime.UtcNow - Server.LastSeen;
         lines.Add(ago < TimeSpan.FromMinutes(2) ? "Connected to callouts.io" : Settings.TokenCount > 0 ? "Connected to callouts.io (no page open)" : "Not connected: open callouts.io");
-        foreach (var g in Games.All) lines.Add(!Directory.Exists(g.Root) ? $"{g.Name} not found" : Store.IsRunning(g) ? $"{g.Name} found, running" : $"{g.Name} found");
+        foreach (var g in Games.All) lines.Add(!g.Found() ? $"{g.Name} not found" : Store.IsRunning(g) ? $"{g.Name} found, running" : $"{g.Name} found");
         var t = string.Join("\n", lines); return t.Length > 127 ? t[..127] : t;
     }
     static void Refresh()

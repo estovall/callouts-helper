@@ -119,8 +119,8 @@ public static class Check
         var res = new JsonObject { ["game"] = g.Id, ["full"] = full, ["running"] = Store.IsRunning(g) };
         if (dir == null) { res["found"] = false; return res; }
         res["found"] = true; res["folder"] = dir; res["build"] = build;
-        res["eac"] = Eac(g, dir);
-        res["pc"] = Pc.Details(dir); res["firewall"] = Pc.Firewall(dir); res["beside"] = Pc.Beside();      // (0.6.0)
+        if (g.AntiCheat == "eac") res["eac"] = Eac(g, dir);
+        res["pc"] = Pc.Details(dir); res["firewall"] = Pc.Firewall(g, dir); res["beside"] = Pc.Beside();      // (0.6.0)
         var (list, why) = build > 0 ? await List(g, build) : (null, "nobuild");
         if (list == null) { res["list"] = why; return res; }
         res["list"] = "ok";
@@ -134,7 +134,7 @@ public static class Check
         {
             var rel = Path.GetRelativePath(dir, full_).Replace('\\', '/');
             if (rel.StartsWith("steamapps/", StringComparison.OrdinalIgnoreCase)) continue;
-            if (!list.TryGetValue(rel, out var e)) { if (!Harmless(rel)) extra.Add((JsonNode)new JsonObject { ["p"] = rel, ["s"] = new FileInfo(full_).Length, ["risky"] = Risky(rel) }); continue; }
+            if (!list.TryGetValue(rel, out var e)) { if (!Harmless(rel) && !g.Ignore.Any(p => Regex.IsMatch(rel, p, RegexOptions.IgnoreCase))) extra.Add((JsonNode)new JsonObject { ["p"] = rel, ["s"] = new FileInfo(full_).Length, ["risky"] = Risky(rel) }); continue; }
             seen.Add(rel);
             long size; try { size = new FileInfo(full_).Length; } catch { size = -1; }
             if (size != e.S) { wrong.Add((JsonNode)new JsonObject { ["p"] = rel, ["why"] = "size" }); continue; }
@@ -192,6 +192,7 @@ public static class Check
     // is not disabled. Only the setup program the signed list names, unchanged, is run with administrator rights.
     public static async Task<(int code, string msg)> RepairEac(GameDef g)
     {
+        if (g.AntiCheat != "eac") return (404, $"{g.Name} does not use Easy Anti-Cheat.");
         if (Store.IsRunning(g)) return (409, $"Close {g.Name} first.");
         var (dir, build) = Install(g); if (dir == null) return (404, $"{g.Name} is not installed through Steam on this PC.");
         var setup = EacSetup(dir); var pid = ProductId(dir);
@@ -300,12 +301,12 @@ public static class Check
     // ---- the game's crashes: Unreal writes each into Saved\Crashes\<folder> (CrashContext.runtime-xml, a minidump, the log) ----
     // The list says when, the error, and which program files (modules) were on the crashing thread's stack, so a crash inside a
     // graphics driver or an overlay shows apart from one in the game's own code. Nothing is sent; "open" shows the folder.
-    static string CrashRoot(GameDef g) => Path.Combine(g.Root, "Crashes");
+    static string CrashRoot(GameDef g) => g.CrashDir == null || g.Root.Length == 0 ? "" : Path.Combine(g.Root, g.CrashDir);
     // Windows' own files every crash passes through (they hand the error on; not the cause)
     static readonly HashSet<string> WindowsOwn = new() { "kernel32", "kernelbase", "ntdll", "user32", "win32u", "gdi32", "gdi32full", "ucrtbase", "msvcp140", "vcruntime140", "vcruntime140-1", "combase", "rpcrt4", "ws2-32", "sechost", "advapi32", "shell32", "ole32", "bcrypt", "crypt32" };
     public static JsonArray Crashes(GameDef g)
     {
-        var a = new JsonArray(); var root = CrashRoot(g); if (!Directory.Exists(root)) return a;
+        var a = new JsonArray(); var root = CrashRoot(g); if (root.Length == 0 || !Directory.Exists(root)) return a;
         // the game's own program files: every .exe and .dll in its folder (names compared with - for _, as the crash file writes them)
         var own = new HashSet<string>();
         try { var (dir, _) = Install(g); if (dir != null) foreach (var f in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)) { var x = Path.GetExtension(f).ToLowerInvariant(); if (x is ".exe" or ".dll") own.Add(Path.GetFileNameWithoutExtension(f).Replace('_', '-').ToLowerInvariant()); } } catch { }
@@ -344,7 +345,7 @@ public static class Check
     {
         try
         {
-            var root = CrashRoot(g); if (!Directory.Exists(root)) { Auto.AfterSession(g, false); return; }
+            var root = CrashRoot(g); if (root.Length == 0 || !Directory.Exists(root)) { Auto.AfterSession(g, false); return; }
             var d = new DirectoryInfo(root).GetDirectories().OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
             if (d == null || DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromMinutes(3)) { Auto.AfterSession(g, false); return; }
             lock (told) if (!told.Add(d.FullName)) return;
@@ -367,7 +368,8 @@ public static class Check
     // ---- the game's own log (the newest, at most its last 1 MB) ----
     public static (string? text, string name) GameLog(GameDef g)
     {
-        var dir = Path.Combine(g.Root, "Logs"); var f = Path.Combine(dir, g.Name + ".log");
+        if (g.LogFile == null || g.Root.Length == 0) return (null, "");
+        var f = Path.Combine(g.Root, g.LogFile); var dir = Path.GetDirectoryName(f)!;
         if (!File.Exists(f)) { var any = Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles("*.log").OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault() : null; if (any == null) return (null, ""); f = any.FullName; }
         using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var take = (int)Math.Min(fs.Length, 1 << 20); fs.Seek(-take, SeekOrigin.End); var b = new byte[take]; fs.ReadExactly(b);

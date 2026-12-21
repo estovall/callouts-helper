@@ -73,15 +73,15 @@ public static class Pc
     }
 
     // ---- Windows Firewall and the game's programs ----
-    static string[] Programs(string dir) => new[] { Path.Combine(dir, "Bodycam", "Binaries", "Win64", "Bodycam-Win64-Shipping.exe"), Path.Combine(dir, "Bodycam.exe") }.Where(File.Exists).ToArray();
+    static string[] Programs(GameDef g, string dir) => g.Exes.Select(e => Path.Combine(dir, e)).Where(File.Exists).ToArray();
 
     // The inbound rules for the game's programs: blocked ones matter (Windows makes one when "Cancel" is pressed on its question
     // the first time a game hosts). Read with PowerShell's firewall commands, whose values (Allow, Block, True) are the same in
     // every language of Windows; no administrator rights needed.
-    public static JsonObject Firewall(string? dir)
+    public static JsonObject Firewall(GameDef g, string? dir)
     {
         var o = new JsonObject(); if (dir == null) return o;
-        var progs = Programs(dir); o["programs"] = progs.Length; if (progs.Length == 0) return o;
+        var progs = Programs(g, dir); o["programs"] = progs.Length; if (progs.Length == 0) return o;
         var list = string.Join(",", progs.Select(p => "'" + p.Replace("'", "''") + "'"));
         var ps = $"$p = @({list}); $r = @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object {{ $p -contains [Environment]::ExpandEnvironmentVariables($_.Program) }} | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object {{ $_.Direction -eq 'Inbound' }}); "
                + "$a = @($r | Where-Object { $_.Enabled -eq 'True' -and $_.Action -eq 'Allow' }).Count; $b = @($r | Where-Object { $_.Enabled -eq 'True' -and $_.Action -eq 'Block' }).Count; $d = @($r | Where-Object { $_.Enabled -ne 'True' }).Count; "
@@ -104,7 +104,7 @@ public static class Pc
     {
         if (Store.IsRunning(g)) return (409, $"Close {g.Name} first.");
         var (dir, _) = Check.Install(g); if (dir == null) return (404, $"{g.Name} is not installed through Steam on this PC.");
-        var progs = Programs(dir); if (progs.Length == 0) return (404, "The game's programs are missing. Verify the game's files in Steam first.");
+        var progs = Programs(g, dir); if (progs.Length == 0) return (404, "The game's programs are missing. Verify the game's files in Steam first.");
         var netsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "netsh.exe");
         var parts = new List<string>();
         foreach (var p in progs)
@@ -120,7 +120,7 @@ public static class Pc
         }
         catch (System.ComponentModel.Win32Exception x) when (x.NativeErrorCode == 1223) { return (409, "Windows did not get the yes it needs, so nothing was changed."); }
         catch (Exception x) { Log.Write("firewall fix: " + x.Message); return (500, "The firewall could not be changed: " + x.Message); }
-        var after = Firewall(dir); Log.Write($"firewall fix: allow {after["allow"]}, block {after["block"]}");
+        var after = Firewall(g, dir); Log.Write($"firewall fix: allow {after["allow"]}, block {after["block"]}");
         return after["block"]?.GetValue<int>() == 0 && after["allow"]?.GetValue<int>() > 0 ? (200, "Windows Firewall now lets the game take connections.") : (500, "The rules were changed, but the firewall still does not show the game as allowed.");
     }
 

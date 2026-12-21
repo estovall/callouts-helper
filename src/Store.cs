@@ -226,6 +226,6 @@ public static class Store
                 ["pending"] = PendingOf(g, f) != null, ["versions"] = History(g, f).Count,
             });
         }
-        return new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["running"] = IsRunning(g), ["play"] = Play.StateOf(g), ["steamApp"] = g.SteamApp, ["found"] = Directory.Exists(g.Root), ["files"] = files };
+        return new JsonObject { ["id"] = g.Id, ["name"] = g.Name, ["running"] = IsRunning(g), ["play"] = Play.StateOf(g), ["steamApp"] = g.SteamApp, ["found"] = g.Found(), ["checks"] = new JsonObject { ["eac"] = g.AntiCheat == "eac", ["log"] = g.LogFile != null, ["crashes"] = g.CrashDir != null, ["netlog"] = g.File("Engine.ini") != null }, ["files"] = files };
     }
 }

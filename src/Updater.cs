@@ -55,6 +55,8 @@ public static class Updater
         }
         catch { return false; }
     }
+    // (the program is trimmed: many of .NET's own error texts are left out, so the kind of error and its code are said too, never a blank)
+    static string Why(Exception e) { var b = e.GetBaseException(); return $"{b.GetType().Name}, code 0x{b.HResult:X8}{(string.IsNullOrWhiteSpace(b.Message) ? "" : ": " + b.Message)}"; }
     static Version V(string s) => System.Version.TryParse(s.TrimStart('v', 'V'), out var v) ? v : new Version(0, 0, 0);
 
     public static async Task Check(bool byHand)
@@ -75,7 +77,7 @@ public static class Updater
             if (exe.Length != size || Store.Sha(exe) != sha) { Log.Write("update: the download does not match its signed description"); if (byHand) Ui.Tell("The download was not complete. Try again later.", true); return; }
             Apply(exe, ver);
         }
-        catch (Exception e) { Log.Write("update: " + e); if (byHand) Ui.Tell("The update did not work: " + e.GetBaseException().Message + "\n\nYou can also download the newest Callouts Helper from callouts.io and run it: it installs over this one.", true); }
+        catch (Exception e) { Log.Write("update: " + e); if (byHand) Ui.Tell("The update did not work: " + Why(e) + "\n\nYou can also download the newest Callouts Helper from callouts.io and run it: it installs over this one.", true); }
         finally { Interlocked.Exchange(ref busy, 0); }
     }
 

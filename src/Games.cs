@@ -7,6 +7,17 @@ namespace CalloutsHelper;
 public sealed record FileDef(string Name, string Kind, int MaxBytes, string[] Paths);
 public sealed record GameDef(string Id, string Name, uint SteamApp, string[] Processes, string Root, FileDef[] Files)
 {
+    // What "Check my game" needs to know of a game (0.8.0, owner, 21 December 2026: "build it with the ability to scale to other
+    // games, like CS2"). Each is optional: a game without one simply does not get that part of the check.
+    public string[] Exes { get; init; } = Array.Empty<string>();          // its programs, in its install folder (Windows Firewall)
+    public string? AntiCheat { get; init; }                               // "eac": Easy Anti-Cheat (EOS) set up from its own EasyAntiCheat folder
+    public string? LogFile { get; init; }                                 // its log, in Root (Unreal: Logs\<name>.log)
+    public string? CrashDir { get; init; }                                // its crash folders, in Root (Unreal: Crashes)
+    public string[] Errors { get; init; } = Array.Empty<string>();
+    public string[] Ignore { get; init; } = Array.Empty<string>();        // what the player keeps in its folder, never "extra" (patterns on the path, / between folders)
+    // found on this PC: its own folder of saves, or its install through Steam (cached for a minute: the tray asks every 5 seconds)
+    DateTime foundAt; bool foundWas;
+    public bool Found() { if (DateTime.UtcNow - foundAt < TimeSpan.FromMinutes(1)) return foundWas; foundAt = DateTime.UtcNow; return foundWas = (Root.Length > 0 && Directory.Exists(Root)) || Check.Install(this).dir != null; }        // which groups of known errors its log can have (Auto.cs): "eac", "unreal", "gpu"
     public FileDef? File(string name) => Files.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // Where the file is: the first of its places that exists, else the first place (where a new one would go). For the
@@ -51,7 +62,19 @@ public static class Games
             new("DroneJoystickSettings.sav", "gvas", 1 << 20, new[] { @"SaveGames\DroneJoystickSettings.sav" }), // a radio or joystick for the drone
             new("GameUserSettings.ini", "ini", 512 << 10, new[] { @"Config\Windows\GameUserSettings.ini", @"Config\WindowsClient\GameUserSettings.ini" }), // graphics and other menu settings
             new("Engine.ini", "ini", 512 << 10, new[] { @"Config\Windows\Engine.ini", @"Config\WindowsClient\Engine.ini" }),                             // the player's own engine settings (settings presets)
-        }),
+        })
+        {
+            Exes = new[] { @"Bodycam\Binaries\Win64\Bodycam-Win64-Shipping.exe", "Bodycam.exe" }, AntiCheat = "eac", LogFile = @"Logs\Bodycam.log", CrashDir = "Crashes",
+            Errors = new[] { "eac", "unreal", "gpu" },
+        },
+        // Counter-Strike 2 (Valve's Source 2, VAC): the folder check, Windows Firewall, the programs beside it and the PC; its settings and
+        // logs come later. No files of its own for the site yet.
+        new("counter-strike-2", "Counter-Strike 2", 730, new[] { "cs2" }, "", Array.Empty<FileDef>())
+        {
+            Exes = new[] { @"game\bin\win64\cs2.exe" }, Errors = new[] { "gpu" },
+            // (the player's own configs, demos, replays, screenshots, workshop maps and console log live in the game's folder)
+            Ignore = new[] { @"^game/csgo/cfg/", @"\.dem$", @"^game/csgo/replays/", @"^game/csgo/screenshots/", @"^game/csgo/maps/workshop/", @"console\.log$", @"^game/csgo/demoheader\.tmp$" },
+        },
     };
 
     public static GameDef? Get(string? id) => All.FirstOrDefault(g => string.Equals(g.Id, id, StringComparison.OrdinalIgnoreCase));

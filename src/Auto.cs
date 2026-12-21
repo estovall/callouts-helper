@@ -24,7 +24,7 @@ public static class Auto
     static System.Threading.Timer? timer;
 
     // The errors (the same as the site's list, chrome.js CalloutsCheck): key, pattern, what the note says
-    static readonly (string k, Regex re, string say)[] Known =
+    static readonly (string k, Regex re, string say)[] Known =      // (each key's group: Group below)
     {
         ("handshake", new(@"did not complete the anti-cheat handshake in time", RegexOptions.IgnoreCase), "the anti-cheat check did not finish in time"),
         ("notauth", new(@"was not authenticated in time", RegexOptions.IgnoreCase), "the game was not signed in to the anti-cheat in time"),
@@ -48,7 +48,8 @@ public static class Auto
         Store.Changed();
     }
     public static JsonArray Events(long since) { lock (events) return new JsonArray(events.Where(e => e["id"]!.GetValue<long>() > since).Select(e => (JsonNode?)e.DeepClone()).ToArray()); }
-    public static List<string> KnownIn(string text) => Known.Where(x => x.re.IsMatch(text)).Select(x => x.k).ToList();
+    static readonly Dictionary<string, string> Group = new() { ["handshake"] = "eac", ["notauth"] = "eac", ["token"] = "eac", ["register"] = "eac", ["dropped"] = "eac", ["untrusted"] = "eac", ["gpucrash"] = "gpu", ["hang"] = "unreal", ["device"] = "gpu", ["vram"] = "gpu", ["ram"] = "unreal", ["assert"] = "unreal", ["access"] = "unreal" };
+    public static List<string> KnownIn(string text, GameDef? g = null) => Known.Where(x => (g == null || g.Errors.Contains(Group.GetValueOrDefault(x.k, ""))) && x.re.IsMatch(text)).Select(x => x.k).ToList();
 
     public static void Start()
     {
@@ -95,7 +96,7 @@ public static class Auto
     {
         try
         {
-            var (log, _) = Check.GameLog(g); var known = log == null ? new List<string>() : KnownIn(log);
+            var (log, _) = Check.GameLog(g); var known = log == null ? new List<string>() : KnownIn(log, g);
             if (!crashed && known.Count > 0)
             {
                 var say = Known.First(x => x.k == known[0]).say;
