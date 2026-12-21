@@ -20,6 +20,8 @@ public static class Ui
     public static void Tell(string text, bool warn = false) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_OK | (warn ? MB_ICONWARNING : MB_ICONINFORMATION) | MB_TOPMOST | MB_SETFOREGROUND);
 
     // a small note by the clock, only when the player has to do something (the rest only goes in the log: callouts.io shows it)
+    static string? clickOpens;                                         // (a note whose click opens a page: the crash watcher's)
+    public static void SayOpen(string text, string url) { Log.Write("note: " + text); Post(() => { clickOpens = url; Show(text, true); }); }
     public static void Say(string text, bool warn = false)
     {
         if (!warn) { Log.Write("note: " + text); return; }
@@ -82,6 +84,7 @@ public static class Ui
         {
             var ev = (uint)(lp.ToInt64() & 0xFFFF);
             if (ev == WM_RBUTTONUP || ev == WM_LBUTTONUP) Menu();
+            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; Open(u); }
             return IntPtr.Zero;
         }
         if (msg == WM_TIMER) { try { Refresh(); } catch (Exception e) { Log.Write("tip: " + e.Message); } return IntPtr.Zero; }

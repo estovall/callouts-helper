@@ -119,6 +119,7 @@ public static class Check
         if (dir == null) { res["found"] = false; return res; }
         res["found"] = true; res["folder"] = dir; res["build"] = build;
         res["eac"] = Eac(g, dir);
+        res["pc"] = Pc.Details(dir); res["firewall"] = Pc.Firewall(dir); res["beside"] = Pc.Beside();      // (0.6.0)
         var (list, why) = build > 0 ? await List(g, build) : (null, "nobuild");
         if (list == null) { res["list"] = why; return res; }
         res["list"] = "ok";
@@ -335,6 +336,25 @@ public static class Check
         }
         return a;
     }
+    // The crash watcher (0.6.0): a few seconds after the game closed, a crash folder written in the last three minutes means it
+    // crashed. A note by the clock says so; clicking it opens the explained crash on My Callouts. Once per crash.
+    static readonly HashSet<string> told = new();
+    public static void CrashWatch(GameDef g)
+    {
+        try
+        {
+            var root = CrashRoot(g); if (!Directory.Exists(root)) return;
+            var d = new DirectoryInfo(root).GetDirectories().OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
+            if (d == null || DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromMinutes(3)) return;
+            lock (told) if (!told.Add(d.FullName)) return;
+            Log.Write($"crash seen: {g.Name}, {d.Name}");
+            Ui.SayOpen($"{g.Name} crashed. Click to see what happened and what to try.", App.Site + "/me/#me-check");
+            Changed();
+        }
+        catch (Exception e) { Log.Write("crash watch: " + e.Message); }
+    }
+    static void Changed() => Store.Changed();
+
     public static bool OpenCrash(GameDef g, string id)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^[A-Za-z0-9_\-\.]{1,120}$")) return false;

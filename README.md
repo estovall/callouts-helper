@@ -33,6 +33,11 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - *Recent crashes:* lists the game's last crashes from its own `Saved\Crashes` folder (when, the error, and which program files were on the stack, so a crash in a graphics driver or an overlay stands apart from one in the game's code), and opens a crash's folder.
   - *Detailed network log* ([src/Net.cs](src/Net.cs)): adds lines to the player's own `Engine.ini` (`[Core.Log]`) so the game logs each step of connecting, Epic's online services and the anti-cheat; written like any other change to that file (only while the game is closed, a copy kept first). Turned off, the lines it added go and any it changed are put back.
   - *Record the connection:* Windows' own packet monitor (`pktmon`) records the first 128 bytes of each packet (addresses and ports; the game's traffic is encrypted) until the player stops it, or 15 minutes. Windows asks for administrator rights once. The helper then shows who the PC talked to and when answers stopped. The recording stays in the helper's folder.
+- **More for "Check my game" (0.6.0)** ([src/Pc.cs](src/Pc.cs)), read without administrator rights:
+  - *The PC:* graphics cards with their driver version, date and memory (from the registry), the processor, memory, Windows version, hardware GPU scheduling, Game Mode, and whether the game's drive is an SSD and how much is free.
+  - *Windows Firewall:* the inbound rules for the game's programs (read with PowerShell's `Get-NetFirewallApplicationFilter` / `Get-NetFirewallRule`). A match is hosted on a player's PC, so a blocked game cannot be joined. *Let the game through the firewall* removes the game's inbound rules and adds one that allows it, in one elevated `netsh` run (Windows asks once).
+  - *Programs beside the game:* only the names on a fixed list in the source (overlays, screen and network recorders, tools the anti-cheat refuses, VPN adapters that are up).
+  - *Crash watcher:* a few seconds after the game closes, a crash folder written in the last three minutes means it crashed; a note by the clock says so, and clicking it opens the explained crash on My Callouts.
 - **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, only to fetch the signed list of a game's files for the check.
 
 ## Installing and removing
@@ -90,6 +95,7 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `POST /v1/fix/verify?game=`, `POST /v1/fix/eac?game=`, `POST /v1/fix/caches?game=` | Steam's file check; the anti-cheat repair; the shader caches |
 | `GET /v1/gamelog?game=` | The game's newest log (its last 1 MB) |
 | `POST /v1/crash/open?game=&id=` | Opens a crash's folder |
+| `POST /v1/fix/firewall?game=` | Lets the game's programs through Windows Firewall |
 | `POST /v1/fix/netlog?game=&on=1\|0` | The detailed network log on or off |
 | `POST /v1/capture/start`, `POST /v1/capture/stop`, `POST /v1/capture/open?id=` (with `?game=`) | Recording the connection |
 

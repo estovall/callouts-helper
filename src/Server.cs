@@ -189,6 +189,11 @@ public static class Server
             var cg = Games.Get(q.Query.GetValueOrDefault("game"));
             if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
             if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); st["netlog"] = Net.LogOn(cg); st["capture"] = Net.State(); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/fix/firewall" && q.Method == "POST")
+            {
+                var (code, msg) = await Pc.FixFirewall(cg);
+                await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg }) : Err(s, q, code, msg, "firewall")); return;
+            }
             if (q.Path == "/v1/fix/netlog" && q.Method == "POST")
             {
                 var (code, msg) = Net.SetLog(cg, q.Query.GetValueOrDefault("on") == "1");
