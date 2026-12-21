@@ -184,11 +184,19 @@ public static class Server
         }
 
         // "Check my game" and its fixes (Check.cs); each fix only when the player presses it on the page
-        if (q.Path.StartsWith("/v1/check") || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash"))
+        if (q.Path.StartsWith("/v1/check") || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
         {
             var cg = Games.Get(q.Query.GetValueOrDefault("game"));
             if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
-            if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); st["netlog"] = Net.LogOn(cg); st["capture"] = Net.State(); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/fix/netlog" && q.Method == "POST")
+            {
+                var (code, msg) = Net.SetLog(cg, q.Query.GetValueOrDefault("on") == "1");
+                await (code is 200 or 202 ? Json(s, q, code, new JsonObject { ["done"] = code == 200, ["waiting"] = code == 202, ["say"] = msg }) : Err(s, q, code, msg, "netlog")); return;
+            }
+            if (q.Path == "/v1/capture/start" && q.Method == "POST") { var (code, msg) = await Net.Start(); await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, code, msg, "capture")); return; }
+            if (q.Path == "/v1/capture/stop" && q.Method == "POST") { var (code, msg) = await Net.Stop(); await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, code, msg, "capture")); return; }
+            if (q.Path == "/v1/capture/open" && q.Method == "POST") { var ok = Net.Open(q.Query.GetValueOrDefault("id") ?? ""); await (ok ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, 404, "That recording is not there any more.", "missing")); return; }
             if (q.Path == "/v1/crash/open" && q.Method == "POST") { var ok = Check.OpenCrash(cg, q.Query.GetValueOrDefault("id") ?? ""); await (ok ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, 404, "That crash is not there any more.", "missing")); return; }
             if (q.Path == "/v1/check/start" && q.Method == "POST")
             {

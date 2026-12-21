@@ -30,6 +30,9 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - *Repair the anti-cheat:* runs the game's own `EasyAntiCheat_EOS_Setup.exe` (`repair`, then `install <the game's product id>`) and sets the service back to start on demand if it was disabled. Windows asks the player for administrator rights once. It runs only if that program's SHA-256 matches the signed list.
   - *Empty the shader caches:* deletes the graphics drivers' shader cache files (NVIDIA, AMD, Intel and DirectX's under `%LOCALAPPDATA%`); the drivers rebuild them.
   - *The game's log:* shows the game's newest log on the page, for the player to copy.
+  - *Recent crashes:* lists the game's last crashes from its own `Saved\Crashes` folder (when, the error, and which program files were on the stack, so a crash in a graphics driver or an overlay stands apart from one in the game's code), and opens a crash's folder.
+  - *Detailed network log* ([src/Net.cs](src/Net.cs)): adds lines to the player's own `Engine.ini` (`[Core.Log]`) so the game logs each step of connecting, Epic's online services and the anti-cheat; written like any other change to that file (only while the game is closed, a copy kept first). Turned off, the lines it added go and any it changed are put back.
+  - *Record the connection:* Windows' own packet monitor (`pktmon`) records the first 128 bytes of each packet (addresses and ports; the game's traffic is encrypted) until the player stops it, or 15 minutes. Windows asks for administrator rights once. The helper then shows who the PC talked to and when answers stopped. The recording stays in the helper's folder.
 - **Sends nothing anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, only to fetch the signed list of a game's files for the check.
 
 ## Installing and removing
@@ -86,6 +89,9 @@ callouts.io talks to the helper through `CalloutsHelper` in the site's `chrome.j
 | `POST /v1/fix/aside?game=` (body `{"paths":[...]}`), `POST /v1/aside/back?game=&id=` | Moves extra files the last check found out of the game's folder; puts a set back |
 | `POST /v1/fix/verify?game=`, `POST /v1/fix/eac?game=`, `POST /v1/fix/caches?game=` | Steam's file check; the anti-cheat repair; the shader caches |
 | `GET /v1/gamelog?game=` | The game's newest log (its last 1 MB) |
+| `POST /v1/crash/open?game=&id=` | Opens a crash's folder |
+| `POST /v1/fix/netlog?game=&on=1\|0` | The detailed network log on or off |
+| `POST /v1/capture/start`, `POST /v1/capture/stop`, `POST /v1/capture/open?id=` (with `?game=`) | Recording the connection |
 
 `GET /v1/hello` and `POST /v1/pair` work without a key.
 
