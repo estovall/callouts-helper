@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
@@ -25,13 +25,42 @@ public static class Panel
     public static void Toggle() { if (wnd != IntPtr.Zero && IsWindowVisible(wnd)) Hide(); else if (Environment.TickCount64 - hidAt > 400) Show(); }
     public static void Hide() { if (wnd != IntPtr.Zero) ShowWindow(wnd, 0); }
 
+    // ---- messages and questions in the panel (0.11.0: Ui.Tell and Ui.Ask come here instead of Windows' message boxes)
+    public static bool Failed;                                         // (no WebView2 on this PC: Windows' boxes, as before)
+    static readonly object Gate = new(); static long nextId;
+    static readonly List<JsonObject> notices = new();
+    static readonly Dictionary<long, (string text, string yes, string no, TaskCompletionSource<bool> tcs)> asks = new();
+    public static void Notice(string text, bool bad)
+    {
+        lock (Gate) { notices.Add(new JsonObject { ["id"] = ++nextId, ["text"] = text, ["bad"] = bad }); while (notices.Count > 4) notices.RemoveAt(0); }
+        Log.Write("panel note: " + text); Ui.Post(Show);
+    }
+    public static async Task<bool> Confirm(string text, string yes, string no)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); long id;
+        lock (Gate) { id = ++nextId; asks[id] = (text, yes, no, tcs); }
+        Ui.Post(Show);
+        try { return await tcs.Task.WaitAsync(TimeSpan.FromMinutes(15)); }
+        catch (TimeoutException) { return false; }
+        finally { lock (Gate) asks.Remove(id); Push(); }
+    }
+    // (WebView2 could not start: what was waiting for the panel goes to Windows' boxes instead)
+    static void FallBack()
+    {
+        List<JsonObject> ns; List<(string text, string yes, string no, TaskCompletionSource<bool> tcs)> qs;
+        lock (Gate) { ns = notices.ToList(); notices.Clear(); qs = asks.Values.ToList(); }
+        foreach (var n in ns) Ui.Tell(n["text"]!.GetValue<string>(), n["bad"]!.GetValue<bool>());
+        foreach (var q in qs) q.tcs.TrySetResult(Ui.Box(q.text));
+    }
+    static long openedAt;                                              // (a crash since the panel was last opened puts the dot on the icon)
+
     public static async void Show()
     {
         try
         {
             if (SynchronizationContext.Current is not UiSync) SynchronizationContext.SetSynchronizationContext(new UiSync());
             if (wnd == IntPtr.Zero) Create();
-            Place(); ShowWindow(wnd, 5); SetForegroundWindow(wnd);
+            Place(); ShowWindow(wnd, 5); SetForegroundWindow(wnd); openedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (ctl == null && !starting)
             {
                 starting = true;
@@ -46,7 +75,8 @@ public static class Panel
                 Fit();
                 using var st = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Panel.html")!; using var rd = new StreamReader(st);
                 string font = ""; using (var fs = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Inter.woff2")) if (fs != null) { using var ms = new MemoryStream(); fs.CopyTo(ms); font = Convert.ToBase64String(ms.ToArray()); }
-                wv.NavigateToString(rd.ReadToEnd().Replace("__INTER__", font));      // (the site's typeface, from inside the program)
+                string dict = "{}"; using (var ds = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Panel.i18n.json")) if (ds != null) { using var dr = new StreamReader(ds); dict = dr.ReadToEnd(); }
+                wv.NavigateToString(rd.ReadToEnd().Replace("__INTER__", font).Replace("__I18N__", dict));      // (the site's typeface and the panel's languages, from inside the program)
                 starting = false;
                 // CALLOUTS_HELPER_PANEL_SHOT: a picture of the panel 4 seconds after it opens (only when building and testing the helper)
                 if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 } shot)
@@ -63,8 +93,9 @@ public static class Panel
         }
         catch (Exception e)
         {
-            starting = false; Log.Write("panel: " + e.Message);
-            Hide(); Ui.OpenApp(App.Site + "/me/#game");      // (no WebView2 on this PC: the page in the browser, as before)
+            starting = false; Log.Write("panel: " + e.Message); Failed = true; Hide();
+            bool waiting; lock (Gate) waiting = notices.Count > 0 || asks.Count > 0;
+            if (waiting) FallBack(); else Ui.OpenApp(App.Site + "/me/#game");      // (no WebView2 on this PC: the page in the browser, as before)
         }
     }
 
@@ -124,11 +155,41 @@ public static class Panel
             var crash = Check.Crashes(g).FirstOrDefault(); if (crash != null) o["crash"] = new JsonObject { ["at"] = crash["at"]?.DeepClone(), ["error"] = crash["error"]?.DeepClone(), ["known"] = new JsonArray(Auto.KnownIn(crash["error"]?.GetValue<string>() ?? "", g).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
             games.Add((JsonNode)o);
         }
-        return new JsonObject
+        var o2 = new JsonObject
         {
             ["version"] = App.Version, ["connected"] = DateTime.UtcNow - Server.LastSeen < TimeSpan.FromMinutes(2), ["games"] = games, ["events"] = Auto.Events(0),
             ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
+            ["welcome"] = Settings.Str("welcomed") != "1", ["updated"] = Settings.Str("seenVersion") is { Length: > 0 } sv && sv != App.Version ? App.Version : null,
+            ["lang"] = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_LANG") is { Length: > 0 } tl ? tl : System.Globalization.CultureInfo.CurrentUICulture.Name,      // (the env value: testing only)
         };
+        lock (Gate)
+        {
+            o2["notices"] = new JsonArray(notices.Select(n => (JsonNode?)n.DeepClone()).ToArray());
+            if (asks.Count > 0) { var (id, q) = asks.OrderBy(k => k.Key).Select(k => (k.Key, k.Value)).First(); o2["ask"] = new JsonObject { ["id"] = id, ["text"] = q.text, ["yes"] = q.yes, ["no"] = q.no }; }
+        }
+        return o2;
+    }
+
+    // how many things need attention, for the dot on the icon: what the panel lists as problems, and a crash since it was last opened
+    public static int Problems()
+    {
+        var n = 0;
+        foreach (var g in Games.All)
+        {
+            if (!g.Found()) continue;
+            var r = Check.StateOf(g)["result"] as JsonObject;
+            if (r != null && r["found"]?.GetValue<bool>() != false && r["error"] == null)
+            {
+                if (r["eac"] is JsonObject e && !(e["service"]?.GetValue<string>() == "ok" && e["forGame"]?.GetValue<bool>() == true)) n++;
+                if ((r["firewall"]?["block"]?.GetValue<int>() ?? 0) > 0) n++;
+                if ((r["extra"] as JsonArray)?.Any(x => x?["risky"]?.GetValue<bool>() == true) == true) n++;
+                if (((r["missing"] as JsonArray)?.Count ?? 0) + ((r["wrong"] as JsonArray)?.Count ?? 0) > 0) n++;
+                if ((r["beside"] as JsonArray)?.Any(b => b?["kind"]?.GetValue<string>() == "refused") == true) n++;
+            }
+            var c = Check.Crashes(g).FirstOrDefault();
+            if (c?["at"]?.GetValue<string>() is { } at && DateTimeOffset.TryParse(at, out var t) && t.ToUnixTimeSeconds() > Math.Max(openedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 86400)) n++;
+        }
+        return n;
     }
 
     static async void Message(JsonObject? m)
@@ -153,6 +214,10 @@ public static class Panel
                     break;
                 }
             case "update": _ = Task.Run(() => Updater.Check(true)); break;
+            case "answer": { var id = m["id"]?.GetValue<long>() ?? 0; TaskCompletionSource<bool>? t = null; lock (Gate) if (asks.TryGetValue(id, out var q)) t = q.tcs; t?.TrySetResult(m["yes"]?.GetValue<bool>() == true); break; }
+            case "dismiss": { var id = m["id"]?.GetValue<long>() ?? 0; lock (Gate) notices.RemoveAll(n => n["id"]!.GetValue<long>() == id); break; }
+            case "welcomed": Settings.SetStr("welcomed", "1"); break;
+            case "seen": Settings.SetStr("seenVersion", App.Version); break;
             case "hide": Hide(); return;
             case "quit": Hide(); Ui.Quit(); return;
         }

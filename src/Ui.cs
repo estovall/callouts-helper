@@ -17,8 +17,21 @@ public static class Ui
 
     public static void Post(Action a) { queue.Enqueue(a); if (hwnd != IntPtr.Zero) PostMessageW(hwnd, RunMsg, IntPtr.Zero, IntPtr.Zero); }
 
-    public static bool Ask(string text) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES;
-    public static void Tell(string text, bool warn = false) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_OK | (warn ? MB_ICONWARNING : MB_ICONINFORMATION) | MB_TOPMOST | MB_SETFOREGROUND);
+    // Questions and messages (0.11.0): in the helper's panel, in its own style, when it is running and the panel works; otherwise
+    // (no WebView2, the uninstaller, start-up errors) Windows' own message box. A question waits for its answer, so it is asked from a
+    // background thread: the main thread draws the panel.
+    public static bool Running; public static int MainThread;
+    public static bool Ask(string text, string yes = "Yes", string no = "No")
+    {
+        if (Running && !Panel.Failed && Environment.CurrentManagedThreadId != MainThread) return Panel.Confirm(text, yes, no).GetAwaiter().GetResult();
+        return Box(text);
+    }
+    public static bool Box(string text) => MessageBoxW(IntPtr.Zero, text, App.Name, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES;
+    public static void Tell(string text, bool warn = false)
+    {
+        if (Running && !Panel.Failed) { Panel.Notice(text, warn); return; }
+        MessageBoxW(IntPtr.Zero, text, App.Name, MB_OK | (warn ? MB_ICONWARNING : MB_ICONINFORMATION) | MB_TOPMOST | MB_SETFOREGROUND);
+    }
 
     // a small note by the clock, only when the player has to do something (the rest only goes in the log: callouts.io shows it)
     static string? clickOpens;                                         // (a note whose click opens a page: the crash watcher's)
@@ -36,7 +49,7 @@ public static class Ui
 
     static NOTIFYICONDATA Data(uint flags) => new()
     {
-        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = 1, uFlags = flags, uCallbackMessage = TrayMsg, hIcon = icon,
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = 1, uFlags = flags, uCallbackMessage = TrayMsg, hIcon = shown != IntPtr.Zero ? shown : icon,
         szTip = tip, szInfo = "", szInfoTitle = "",
     };
 
@@ -51,11 +64,28 @@ public static class Ui
         foreach (var g in Games.All) lines.Add(!g.Found() ? $"{g.Name} not found" : Store.IsRunning(g) ? $"{g.Name} found, running" : $"{g.Name} found");
         var t = string.Join("\n", lines); return t.Length > 127 ? t[..127] : t;
     }
+    // the icon with an amber dot while something needs attention (0.11.0): the problems the panel shows, and a crash since it was last opened
+    static IntPtr alert, shown;
     static void Refresh()
     {
-        var t = Tip(); if (t == tip) return; tip = t;
-        var d = Data(NIF_TIP | NIF_SHOWTIP); Shell_NotifyIconW(NIM_MODIFY, ref d);
+        var n = 0; try { n = Panel.Problems(); } catch (Exception e) { Log.Write("problems: " + e.Message); }
+        var want = n > 0 && alert != IntPtr.Zero ? alert : icon;
+        var t = Tip(); if (n > 0) t = (t + (n == 1 ? "\n1 thing needs attention: click" : $"\n{n} things need attention: click")) is var u && u.Length > 127 ? u[..127] : u;
+        if (t == tip && want == shown) return; tip = t; shown = want;
+        var d = Data(NIF_TIP | NIF_SHOWTIP | NIF_ICON); Shell_NotifyIconW(NIM_MODIFY, ref d);
     }
+    static IntPtr LoadAlert()
+    {
+        try
+        {
+            var f = Path.Combine(App.DataDir, "alert.ico");
+            using (var st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.helper-alert.ico")) { if (st == null) return IntPtr.Zero; using var o = File.Create(f); st.CopyTo(o); }
+            int sz = GetSystemMetrics(49 /* SM_CXSMICON */); return LoadImageW(IntPtr.Zero, f, 1 /* IMAGE_ICON */, sz, sz, 0x10 /* LR_LOADFROMFILE */);
+        }
+        catch (Exception e) { Log.Write("alert icon: " + e.Message); return IntPtr.Zero; }
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadImageW(IntPtr inst, string name, uint type, int cx, int cy, uint load);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
 
     static void AddIcon()
     {
@@ -66,7 +96,8 @@ public static class Ui
 
     public static void Run()
     {
-        var small = new IntPtr[1]; ExtractIconExW(App.Exe, 0, null, small, 1); icon = small[0];
+        var small = new IntPtr[1]; ExtractIconExW(App.Exe, 0, null, small, 1); icon = small[0]; alert = LoadAlert(); shown = icon;
+        MainThread = Environment.CurrentManagedThreadId; Running = true;
         var wc = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = GetModuleHandleW(null), lpszClassName = "CalloutsHelperTray" };
         RegisterClassExW(ref wc);
         hwnd = CreateWindowExW(0, "CalloutsHelperTray", App.Name, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
@@ -130,7 +161,7 @@ public static class Ui
             case 3: Settings.StartWithWindows = !Settings.StartWithWindows; Install.SetStartWithWindows(Settings.StartWithWindows); break;
             case 4: Settings.AutoUpdate = !Settings.AutoUpdate; break;
             case 5: _ = Task.Run(() => Updater.Check(true)); break;
-            case 6: if (Ask("Disconnect every browser? callouts.io connects again the next time you use Callouts Helper there.")) Settings.ForgetTokens(); break;
+            case 6: _ = Task.Run(() => { if (Ask("Disconnect every browser? callouts.io connects again the next time you use Callouts Helper there.", "Disconnect", "Cancel")) Settings.ForgetTokens(); }); break;
             case 7: var d = Path.Combine(App.DataDir, "history"); Directory.CreateDirectory(d); Open(d); break;
             case 8: _ = Task.Run(Install.UninstallAsk); break;
             case 9: Quit(); break;
@@ -139,7 +170,7 @@ public static class Ui
             case >= 100 and < 200 when id - 100 < Games.All.Length: Play.Launch(Games.All[id - 100]); break;
             case >= 200 and < 300 when id - 200 < Games.All.Length:
                 var rg = Games.All[id - 200];
-                if (Ask($"Restart {rg.Name} now? It closes the way its X button closes it, the change goes in, and Steam starts it again. If you are in a match, you leave it.")) Play.Restart(rg);
+                _ = Task.Run(() => { if (Ask($"Restart {rg.Name} now? It closes the way its X button closes it, the change goes in, and Steam starts it again. If you are in a match, you leave it.", "Restart", "Cancel")) Play.Restart(rg); });
                 break;
         }
     }
@@ -185,7 +216,7 @@ public static class Ui
     {
         var c = LastSiteChange(); if (c == null) { Tell("There is no change from callouts.io to undo."); return; }
         var (g, f, last, before) = c.Value;
-        if (!Ask($"Put {f.Name} back as it was before callouts.io changed it ({last.At.ToLocalTime():d MMM, HH:mm})?")) return;
+        if (!Ask($"Put {f.Name} back as it was before callouts.io changed it ({last.At.ToLocalTime():d MMM, HH:mm})?", "Put it back", "Cancel")) return;
         var (r, msg) = Store.Restore(g, f, before.Id);
         if (r == Store.Put.Written) Tell($"{f.Name} is back as it was.");
         else if (r == Store.Put.Waiting) Tell(msg);

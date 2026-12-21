@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <!-- Callouts Helper: a small Windows tray program that lets callouts.io read and write a short, fixed list of a game's own
        save and settings files (Bodycam first), keeping a copy of every version. See README.md. -->
   <PropertyGroup>
@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CalloutsHelper</AssemblyName>
     <RootNamespace>CalloutsHelper</RootNamespace>
-    <Version>0.10.1</Version>
+    <Version>0.11.0</Version>
     <Product>Callouts Helper</Product>
     <Company>callouts.io</Company>
     <Description>Callouts Helper</Description>
@@ -33,6 +33,8 @@
     <!-- the panel's page, built into the program; WebView2's own code kept whole by the trimmer, its loader packed in the one file -->
     <EmbeddedResource Include="Panel.html" LogicalName="CalloutsHelper.Panel.html" />
     <EmbeddedResource Include="fonts\Inter.woff2" LogicalName="CalloutsHelper.Inter.woff2" />
+    <EmbeddedResource Include="helper-alert.ico" LogicalName="CalloutsHelper.helper-alert.ico" />
+    <EmbeddedResource Include="Panel.i18n.json" LogicalName="CalloutsHelper.Panel.i18n.json" Condition="Exists('Panel.i18n.json')" />
     <TrimmerRootAssembly Include="Microsoft.Web.WebView2.Core" />
   </ItemGroup>
 </Project>

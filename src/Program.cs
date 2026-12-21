@@ -1,4 +1,4 @@
-namespace CalloutsHelper;
+﻿namespace CalloutsHelper;
 
 // Starting up. Ways in:
 //   (nothing)           from the Downloads folder: installs, with no windows; installed: starts by the clock (already running: opens callouts.io)
@@ -12,7 +12,7 @@ public static class Program
 {
     static Mutex? one;
     static EventWaitHandle? quitSignal;
-    const string MutexName = @"Local\CalloutsHelper.One", QuitName = @"Local\CalloutsHelper.Quit";
+    const string MutexName = @"Local\CalloutsHelper.One", QuitName = @"Local\CalloutsHelper.Quit", ShowName = @"Local\CalloutsHelper.Show";
 
     [STAThread]
     public static int Main(string[] args)
@@ -39,11 +39,19 @@ public static class Program
             }
             if (!first)
             {
-                if (a.Length == 0) Ui.Open(App.Site + "/bodycam/loadouts/?view=mine");       // (from the Start menu: it is running, so show what it is for)
+                // (from the Start menu while it runs: the running copy opens its panel; an older copy without that, the site as before)
+                if (a.Length == 0) { if (EventWaitHandle.TryOpenExisting(ShowName, out var sh)) { sh.Set(); sh.Dispose(); } else Ui.Open(App.Site + "/bodycam/loadouts/?view=mine"); }
                 return 0;
             }
             quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName);
             new Thread(() => { quitSignal.WaitOne(); Ui.Quit(); }) { IsBackground = true }.Start();
+            var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowName);
+            new Thread(() => { while (true) { showSignal.WaitOne(); Ui.Post(Panel.Show); } }) { IsBackground = true }.Start();
+            // the welcome after installing (the panel opens by itself once, with what it is and where it lives); someone who had it
+            // before 0.11.0 is not welcomed again, and sees what changed instead
+            if (a == "--installed") { Settings.SetStr("seenVersion", App.Version); if (Settings.Str("welcomed") == "1") Settings.SetStr("welcomed", ""); _ = Task.Delay(2500).ContinueWith(_ => Ui.Post(Panel.Show)); }
+            else { if (Settings.Str("welcomed") == "") Settings.SetStr("welcomed", "1"); if (Settings.Str("seenVersion") == "") Settings.SetStr("seenVersion", "before 0.11.0"); }
+            if (a == "--after-update") Ui.SayOpen($"Callouts Helper is updated to {App.Version}. Click to see what changed.", "");
 
             Log.Write($"start {App.Version} {a}");
             Store.Notice += (m, warn) => Ui.Say(m, warn);
@@ -51,7 +59,8 @@ public static class Program
             if (!Server.Start()) { Ui.Tell("Callouts Helper could not start: another program is using its ports (47615 to 47617).", true); return 1; }
             Updater.Start();
             Auto.Start();
-            if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 }) _ = Task.Delay(3000).ContinueWith(_ => Ui.Post(Panel.Show));      // (test: the panel opens by itself)      // (0.6.1: the daily check, notes after a session, reports)
+            if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 }) _ = Task.Delay(3000).ContinueWith(_ => Ui.Post(Panel.Show));
+            if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_ASK") is { Length: > 0 } tq) _ = Task.Run(async () => { await Task.Delay(5000); Log.Write("test question answered: " + Ui.Ask(tq, "Put it back", "Cancel")); });      // (test: a question in the panel)      // (test: the panel opens by itself)      // (0.6.1: the daily check, notes after a session, reports)
             Ui.Run();
             return 0;
         }

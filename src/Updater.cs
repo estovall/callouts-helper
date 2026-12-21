@@ -72,7 +72,7 @@ public static class Updater
             if (!Verify(manifest, sig)) { Log.Write("update: the signature is wrong; not installed"); if (byHand) Ui.Tell("The update's signature is not right, so it was not installed.", true); return; }
             var m = JsonNode.Parse(manifest)!; var ver = m["version"]!.GetValue<string>(); var sha = m["sha256"]!.GetValue<string>().ToLowerInvariant(); var size = m["size"]!.GetValue<long>();
             if (V(ver) <= V(App.Version)) { if (byHand) Ui.Tell($"Callouts Helper is up to date ({App.Version})."); return; }
-            if (byHand && !Ui.Ask($"Callouts Helper {ver} is ready (you have {App.Version}). Install it now?")) return;
+            if (byHand && !Ui.Ask($"Callouts Helper {ver} is ready (you have {App.Version}). Install it now? It restarts by itself in a few seconds.", "Install now", "Later")) return;
             var exe = await http.GetByteArrayAsync(eu);
             if (exe.Length != size || Store.Sha(exe) != sha) { Log.Write("update: the download does not match its signed description"); if (byHand) Ui.Tell("The download was not complete. Try again later.", true); return; }
             Apply(exe, ver);
