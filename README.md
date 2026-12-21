@@ -43,6 +43,7 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - two minutes after it starts, once a day, and when Steam has updated the game, it runs the quick check (never while the game runs) and puts a note up when something new needs the player;
   - after either, it sends a problem report to callouts.io unless *Send problem reports to callouts.io* is off in the tray menu: the check's results (file names), the anti-cheat's state, crash errors and the program files in them, the log's known errors with only those lines, and the PC's details, under a random id made for this install. Never files, the whole log, or a connection recording.
   - Steam's installers (`_CommonRedist`) and what the game and Steam Cloud write under `Saved` are not counted as the game's files.
+- **Any game (0.8.0)** ([src/Games.cs](src/Games.cs)): a game's programs, anti-cheat, log, crash folder, groups of known errors and the player's own files in its folder are part of its definition; a game without one simply skips that part. Bodycam and Counter-Strike 2 (the folder check, Windows Firewall, the programs beside it, the PC).
 - **Sends nothing else anywhere.** The files go between the helper and the callouts.io page in the player's own browser. The helper itself contacts GitHub, to look for updates, and callouts.io, to fetch the signed list of a game's files and to send the problem reports above.
 
 ## Installing and removing
