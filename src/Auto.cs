@@ -37,6 +37,7 @@ public static class Auto
         ("vram", new(@"out of video memory|OutOfVideoMemory", RegexOptions.IgnoreCase), "the graphics card ran out of memory"),
         ("ram", new(@"Ran out of memory|Out of memory trying to allocate", RegexOptions.None), "the PC ran out of memory"),
         ("untrusted", new(@"Untrusted system file|Game security violation", RegexOptions.IgnoreCase), "the anti-cheat did not trust a file"),
+        ("timeout", new(@"Connection TIMED OUT|NetworkFailure.*(ConnectionTimeout|ConnectionLost)|ConnectionLost", RegexOptions.IgnoreCase), "the connection to the match timed out"),
         ("assert", new(@"Assertion failed|Fatal error!?\s*:?\s*\[File:", RegexOptions.IgnoreCase), "the game stopped itself on an error in its own code"),
         ("access", new(@"EXCEPTION_ACCESS_VIOLATION", RegexOptions.None), "the game used memory it did not have"),
     };
@@ -48,7 +49,7 @@ public static class Auto
         Store.Changed();
     }
     public static JsonArray Events(long since) { lock (events) return new JsonArray(events.Where(e => e["id"]!.GetValue<long>() > since).Select(e => (JsonNode?)e.DeepClone()).ToArray()); }
-    static readonly Dictionary<string, string> Group = new() { ["handshake"] = "eac", ["notauth"] = "eac", ["token"] = "eac", ["register"] = "eac", ["dropped"] = "eac", ["untrusted"] = "eac", ["gpucrash"] = "gpu", ["hang"] = "unreal", ["device"] = "gpu", ["vram"] = "gpu", ["ram"] = "unreal", ["assert"] = "unreal", ["access"] = "unreal" };
+    static readonly Dictionary<string, string> Group = new() { ["timeout"] = "unreal", ["handshake"] = "eac", ["notauth"] = "eac", ["token"] = "eac", ["register"] = "eac", ["dropped"] = "eac", ["untrusted"] = "eac", ["gpucrash"] = "gpu", ["hang"] = "unreal", ["device"] = "gpu", ["vram"] = "gpu", ["ram"] = "unreal", ["assert"] = "unreal", ["access"] = "unreal" };
     public static List<string> KnownIn(string text, GameDef? g = null) => Known.Where(x => (g == null || g.Errors.Contains(Group.GetValueOrDefault(x.k, ""))) && x.re.IsMatch(text)).Select(x => x.k).ToList();
 
     public static void Start()
@@ -91,6 +92,12 @@ public static class Auto
         Send(g, st, null);
     }
 
+    // The lobby joined through the helper (0.9.0): the report of the session that follows names it, and callouts.io finds its host in
+    // its lobby list. Kept four hours. (Owner, 21 December 2026: see both sides of a failed join, one host's problem or the game's.)
+    static readonly Dictionary<string, (string lobby, DateTime at)> joined = new();
+    public static void Joined(GameDef g, string url) { var m = Regex.Match(url, @"^steam://joinlobby/\d+/(\d{15,20})"); if (m.Success) lock (joined) joined[g.Id] = (m.Groups[1].Value, DateTime.UtcNow); }
+    static JsonObject? JoinOf(GameDef g) { lock (joined) return joined.TryGetValue(g.Id, out var j) && DateTime.UtcNow - j.at < TimeSpan.FromHours(4) ? new JsonObject { ["lobby"] = j.lobby, ["at"] = j.at.ToString("o"), ["via"] = "helper" } : null; }
+
     // the game closed: its log, and the crash watcher's crash
     public static void AfterSession(GameDef g, bool crashed)
     {
@@ -103,14 +110,16 @@ public static class Auto
                 Event(g, "error", known, say);
                 Ui.SayOpen($"{g.Name}: {say}. Click to see what it means and what to try.", App.Site + Page);
             }
-            if (crashed || known.Count > 0) Send(g, Check.StateOf(g), log);
+            // (after a join, every session is reported, the good ones too: that is what tells one host's problem from the game's)
+            var join = JoinOf(g);
+            if (crashed || known.Count > 0 || join != null) Send(g, Check.StateOf(g), log, join, new JsonObject { ["ok"] = !crashed && known.Count == 0, ["crashed"] = crashed, ["known"] = new JsonArray(known.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
         }
         catch (Exception e) { Log.Write("after session: " + e.Message); }
     }
 
     // the report (the same fields as the site's, server.mjs diag), unless the player turned reports off
     static readonly Regex NotGame = new(@"^_CommonRedist/|^[^/]+/Saved/|(^|/)steam_autocloud\.vdf$", RegexOptions.IgnoreCase);
-    static void Send(GameDef g, JsonObject st, string? log)
+    static void Send(GameDef g, JsonObject st, string? log, JsonObject? join = null, JsonObject? session = null)
     {
         if (!Settings.SendReports) return;
         try
@@ -118,7 +127,7 @@ public static class Auto
             var crashes = new JsonArray();
             foreach (var c in Check.Crashes(g))
                 crashes.Add((JsonNode)new JsonObject { ["at"] = c!["at"]?.DeepClone(), ["error"] = c["error"]?.DeepClone(), ["modules"] = new JsonArray(((c["modules"] as JsonArray) ?? new()).Where(m => m?["windows"]?.GetValue<bool>() != true).Select(m => (JsonNode?)JsonValue.Create(m!["name"]!.GetValue<string>())).ToArray()), ["known"] = new JsonArray(KnownIn(c["error"]?.GetValue<string>() ?? "").Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
-            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes };
+            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session };
             if (st["result"] is JsonObject r && r["error"] == null && r["found"]?.GetValue<bool>() != false)
             {
                 rep["build"] = r["build"]?.DeepClone();

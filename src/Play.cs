@@ -22,7 +22,7 @@ public static class Play
 
     // Only a lobby of this game: steam://joinlobby/<app>/<lobby>[/<player>]
     public static bool JoinOk(GameDef g, string url) => Regex.IsMatch(url, $"^steam://joinlobby/{g.SteamApp}/[0-9]{{1,20}}(/[0-9]{{1,20}})?$");
-    public static void Join(GameDef g, string url) { Steam(url); Ui.Say($"Joining the lobby in {g.Name}. Steam starts the game if it is closed."); }
+    public static void Join(GameDef g, string url) { Auto.Joined(g, url); Steam(url); Ui.Say($"Joining the lobby in {g.Name}. Steam starts the game if it is closed."); }
 
     // The game's own visible windows (found from the window list, by process id; the game itself is not opened)
     static List<IntPtr> Windows(GameDef g)
