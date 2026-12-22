@@ -21,18 +21,30 @@ public static class Install
     {
         try
         {
-            Program.StopOther();
+            Program.StopOther(); EndLeftovers();
             Directory.CreateDirectory(App.InstallDir);
-            for (var i = 0; ; i++)
-            {
-                try { File.Copy(App.Exe, App.InstalledExe, true); break; }
-                catch (IOException) when (i < 20) { Thread.Sleep(250); }       // (the old one is closing)
-            }
+            Updater.Swap(App.InstallDir, File.ReadAllBytes(App.Exe));      // (the same way as an update: a copy that will not close is no obstacle)
             Register();
             Process.Start(new ProcessStartInfo(App.InstalledExe, "--installed") { UseShellExecute = false })?.Dispose();
             return true;
         }
         catch (Exception e) { Log.Write("install: " + e.Message); Ui.Tell("Callouts Helper could not be installed: " + e.Message, true); return false; }
+    }
+
+    // Copies of the helper that run from its own folder and did not close when asked: ended. Only its own program, by its place on the disk.
+    public static bool EndLeftovers()
+    {
+        var any = false;
+        foreach (var p in Process.GetProcesses())
+            using (p)
+                try
+                {
+                    if (p.Id == Environment.ProcessId || !p.ProcessName.StartsWith("CalloutsHelper", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(Path.GetDirectoryName(p.MainModule?.FileName), App.InstallDir, StringComparison.OrdinalIgnoreCase)) continue;
+                    p.Kill(); p.WaitForExit(5000); any = true; Log.Write($"a leftover copy was ended ({p.Id})");
+                }
+                catch (Exception e) { Log.Write("leftover: " + e.Message); }
+        return any;
     }
 
     static void Register()
@@ -69,6 +81,7 @@ public static class Install
     {
         if (!Ui.Ask("Uninstall Callouts Helper?\n\ncallouts.io goes back to showing the steps for moving the files yourself.")) return;
         var keep = Ui.Ask("Keep the copies of the game's files it kept (so you can still go back to them by hand)?\n\nYes: keep them.  No: delete them too.");
+        if (Frames.On) try { Frames.Set(false).GetAwaiter().GetResult(); } catch { }      // (its Windows group too: Windows asks once; a no leaves it)
         Uninstall(keep);
     }
 

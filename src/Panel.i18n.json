@@ -106,7 +106,15 @@
   "Processor": "المعالج",
   "{a} of {b} GB": "{a} من {b} غيغابايت",
   "All sessions": "كل الجلسات",
-  "Done. Windows runs it on the fast card from its next start.": "تم. ستعمل على البطاقة السريعة بدءًا من التشغيل التالي."
+  "Done. Windows runs it on the fast card from its next start.": "تم. ستعمل على البطاقة السريعة بدءًا من التشغيل التالي.",
+  "slowest 1%: {n}": "أبطأ 1%: {n}",
+  "Measure frame rates": "قياس معدلات الإطارات",
+  "Windows asks once: it adds you to its Performance Log Users group.": "يسألك Windows مرة واحدة: يضيفك إلى مجموعته Performance Log Users.",
+  "Sign out of Windows and in again to start.": "سجّل الخروج من Windows ثم الدخول مجددًا للبدء.",
+  "Windows refused. Restart the PC.": "رفض Windows ذلك. أعد تشغيل الكمبيوتر.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "أوشكنا على الانتهاء: سجّل الخروج من Windows ثم الدخول مجددًا، أو أعد تشغيل الكمبيوتر. تظهر معدلات الإطارات بعد الجلسة التالية.",
+  "Frame rates are on. They show after your next session.": "قياس معدلات الإطارات قيد التشغيل. ستظهر بعد جلستك التالية.",
+  "Frame rates are off, and your Windows user is as it was before.": "قياس معدلات الإطارات متوقف، ومستخدم Windows لديك كما كان من قبل."
  },
  "de": {
   "1 file in its folder loads into the game": "1 Datei im Ordner wird ins Spiel geladen",
@@ -215,7 +223,15 @@
   "Processor": "Prozessor",
   "{a} of {b} GB": "{a} von {b} GB",
   "All sessions": "Alle Sitzungen",
-  "Done. Windows runs it on the fast card from its next start.": "Fertig. Ab dem nächsten Start nutzt Windows dafür die schnelle Karte."
+  "Done. Windows runs it on the fast card from its next start.": "Fertig. Ab dem nächsten Start nutzt Windows dafür die schnelle Karte.",
+  "slowest 1%: {n}": "langsamste 1%: {n}",
+  "Measure frame rates": "Bildraten messen",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows fragt einmal: Es nimmt dich in seine Gruppe Performance Log Users auf.",
+  "Sign out of Windows and in again to start.": "Melde dich von Windows ab und wieder an, dann geht es los.",
+  "Windows refused. Restart the PC.": "Windows hat abgelehnt. Starte den PC neu.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Fast fertig: Melde dich von Windows ab und wieder an oder starte den PC neu. Die Bildraten erscheinen nach der nächsten Sitzung.",
+  "Frame rates are on. They show after your next session.": "Die Bildraten sind an. Sie erscheinen nach deiner nächsten Sitzung.",
+  "Frame rates are off, and your Windows user is as it was before.": "Die Bildraten sind aus, und dein Windows-Benutzer ist wieder wie vorher."
  },
  "es": {
   "1 file in its folder loads into the game": "1 archivo de su carpeta se carga en el juego",
@@ -324,7 +340,15 @@
   "Processor": "Procesador",
   "{a} of {b} GB": "{a} de {b} GB",
   "All sessions": "Todas las sesiones",
-  "Done. Windows runs it on the fast card from its next start.": "Listo. Windows usará la tarjeta rápida desde el próximo inicio."
+  "Done. Windows runs it on the fast card from its next start.": "Listo. Windows usará la tarjeta rápida desde el próximo inicio.",
+  "slowest 1%: {n}": "1% más lento: {n}",
+  "Measure frame rates": "Medir los fps",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows pregunta una vez: te añade a su grupo Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Cierra sesión en Windows y vuelve a iniciarla para empezar.",
+  "Windows refused. Restart the PC.": "Windows lo rechazó. Reinicia el PC.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Casi listo: cierra sesión en Windows y vuelve a iniciarla, o reinicia el PC. Los fps aparecen después de la próxima sesión.",
+  "Frame rates are on. They show after your next session.": "Los fps están activados. Aparecerán después de tu próxima sesión.",
+  "Frame rates are off, and your Windows user is as it was before.": "Los fps están desactivados y tu usuario de Windows está como antes."
  },
  "fr": {
   "1 file in its folder loads into the game": "1 fichier de son dossier se charge dans le jeu",
@@ -433,7 +457,15 @@
   "Processor": "Processeur",
   "{a} of {b} GB": "{a} Go sur {b}",
   "All sessions": "Toutes les sessions",
-  "Done. Windows runs it on the fast card from its next start.": "C'est fait. Windows utilisera la carte rapide dès le prochain lancement."
+  "Done. Windows runs it on the fast card from its next start.": "C'est fait. Windows utilisera la carte rapide dès le prochain lancement.",
+  "slowest 1%: {n}": "1% les plus lentes : {n}",
+  "Measure frame rates": "Mesurer les images par seconde",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows demande une fois : il vous ajoute à son groupe Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Déconnectez-vous de Windows puis reconnectez-vous pour commencer.",
+  "Windows refused. Restart the PC.": "Windows a refusé. Redémarrez le PC.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Presque fini : déconnectez-vous de Windows puis reconnectez-vous, ou redémarrez le PC. Les fréquences d'images s'affichent après la prochaine session.",
+  "Frame rates are on. They show after your next session.": "Les fréquences d'images sont activées. Elles s'affichent après votre prochaine session.",
+  "Frame rates are off, and your Windows user is as it was before.": "Les fréquences d'images sont désactivées, et votre utilisateur Windows est comme avant."
  },
  "it": {
   "1 file in its folder loads into the game": "1 file nella sua cartella viene caricato nel gioco",
@@ -542,7 +574,15 @@
   "Processor": "Processore",
   "{a} of {b} GB": "{a} di {b} GB",
   "All sessions": "Tutte le sessioni",
-  "Done. Windows runs it on the fast card from its next start.": "Fatto. Windows userà la scheda veloce dal prossimo avvio."
+  "Done. Windows runs it on the fast card from its next start.": "Fatto. Windows userà la scheda veloce dal prossimo avvio.",
+  "slowest 1%: {n}": "1% più lento: {n}",
+  "Measure frame rates": "Misura gli fps",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows chiede una volta: ti aggiunge al suo gruppo Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Disconnettiti da Windows e accedi di nuovo per iniziare.",
+  "Windows refused. Restart the PC.": "Windows ha rifiutato. Riavvia il PC.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Quasi fatto: disconnettiti da Windows e accedi di nuovo, oppure riavvia il PC. Gli fps compaiono dopo la prossima sessione.",
+  "Frame rates are on. They show after your next session.": "Gli fps sono attivi. Compaiono dopo la tua prossima sessione.",
+  "Frame rates are off, and your Windows user is as it was before.": "Gli fps sono disattivati e il tuo utente Windows è com'era prima."
  },
  "ja": {
   "1 file in its folder loads into the game": "フォルダーに、ゲームに読み込まれるファイルが 1 個あります",
@@ -651,7 +691,15 @@
   "Processor": "プロセッサー",
   "{a} of {b} GB": "{a} / {b} GB",
   "All sessions": "すべてのセッション",
-  "Done. Windows runs it on the fast card from its next start.": "完了。次回の起動から速いカードで動きます。"
+  "Done. Windows runs it on the fast card from its next start.": "完了。次回の起動から速いカードで動きます。",
+  "slowest 1%: {n}": "下位 1%：{n}",
+  "Measure frame rates": "フレームレートを測定",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows の確認が 1 回出ます。あなたを Performance Log Users グループに追加します。",
+  "Sign out of Windows and in again to start.": "Windows からサインアウトし、もう一度サインインすると始まります。",
+  "Windows refused. Restart the PC.": "Windows に拒否されました。PC を再起動してください。",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "あと少しです。Windows からサインアウトしてもう一度サインインするか、PC を再起動してください。フレームレートは次のセッションのあとに表示されます。",
+  "Frame rates are on. They show after your next session.": "フレームレートの測定はオンです。次のセッションのあとに表示されます。",
+  "Frame rates are off, and your Windows user is as it was before.": "フレームレートの測定はオフです。あなたの Windows ユーザーは元の状態に戻りました。"
  },
  "ko": {
   "1 file in its folder loads into the game": "폴더의 파일 1개가 게임에 로드돼요",
@@ -760,7 +808,15 @@
   "Processor": "프로세서",
   "{a} of {b} GB": "{b}GB 중 {a}GB",
   "All sessions": "모든 세션",
-  "Done. Windows runs it on the fast card from its next start.": "완료. 다음 실행부터 빠른 카드로 실행돼요."
+  "Done. Windows runs it on the fast card from its next start.": "완료. 다음 실행부터 빠른 카드로 실행돼요.",
+  "slowest 1%: {n}": "하위 1%: {n}",
+  "Measure frame rates": "프레임 속도 측정",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows가 한 번 물어봐요. 나를 Performance Log Users 그룹에 추가해요.",
+  "Sign out of Windows and in again to start.": "시작하려면 Windows에서 로그아웃했다가 다시 로그인하세요.",
+  "Windows refused. Restart the PC.": "Windows가 거부했어요. PC를 다시 시작하세요.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "거의 다 됐어요. Windows에서 로그아웃했다가 다시 로그인하거나 PC를 다시 시작하세요. 프레임 속도는 다음 세션 후에 표시돼요.",
+  "Frame rates are on. They show after your next session.": "프레임 속도 측정이 켜졌어요. 다음 세션 후에 표시돼요.",
+  "Frame rates are off, and your Windows user is as it was before.": "프레임 속도 측정이 꺼졌고, 내 Windows 사용자는 이전 상태 그대로예요."
  },
  "nl": {
   "1 file in its folder loads into the game": "1 bestand in de map laadt in de game",
@@ -869,7 +925,15 @@
   "Processor": "Processor",
   "{a} of {b} GB": "{a} van {b} GB",
   "All sessions": "Alle sessies",
-  "Done. Windows runs it on the fast card from its next start.": "Klaar. Windows gebruikt vanaf de volgende start de snelle kaart."
+  "Done. Windows runs it on the fast card from its next start.": "Klaar. Windows gebruikt vanaf de volgende start de snelle kaart.",
+  "slowest 1%: {n}": "traagste 1%: {n}",
+  "Measure frame rates": "Framerates meten",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows vraagt het één keer: het voegt je toe aan zijn groep Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Meld je af bij Windows en weer aan om te beginnen.",
+  "Windows refused. Restart the PC.": "Windows weigerde. Start de pc opnieuw.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Bijna klaar: meld je af bij Windows en weer aan, of start de pc opnieuw. Framerates verschijnen na de volgende sessie.",
+  "Frame rates are on. They show after your next session.": "Framerates staan aan. Ze verschijnen na je volgende sessie.",
+  "Frame rates are off, and your Windows user is as it was before.": "Framerates staan uit, en je Windows-gebruiker is weer zoals eerst."
  },
  "pl": {
   "1 file in its folder loads into the game": "1 plik w folderze ładuje się do gry",
@@ -978,7 +1042,15 @@
   "Processor": "Procesor",
   "{a} of {b} GB": "{a} z {b} GB",
   "All sessions": "Wszystkie sesje",
-  "Done. Windows runs it on the fast card from its next start.": "Gotowe. Od następnego startu Windows użyje szybkiej karty."
+  "Done. Windows runs it on the fast card from its next start.": "Gotowe. Od następnego startu Windows użyje szybkiej karty.",
+  "slowest 1%: {n}": "najwolniejszy 1%: {n}",
+  "Measure frame rates": "Mierz liczbę klatek",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows zapyta raz: doda cię do swojej grupy Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Aby zacząć, wyloguj się z Windows i zaloguj ponownie.",
+  "Windows refused. Restart the PC.": "Windows odmówił. Uruchom ponownie komputer.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Prawie gotowe: wyloguj się z Windows i zaloguj ponownie albo uruchom ponownie komputer. Liczba klatek pojawi się po następnej sesji.",
+  "Frame rates are on. They show after your next session.": "Pomiar liczby klatek jest włączony. Wyniki pojawią się po następnej sesji.",
+  "Frame rates are off, and your Windows user is as it was before.": "Pomiar liczby klatek jest wyłączony, a twój użytkownik Windows jest taki jak wcześniej."
  },
  "pt": {
   "1 file in its folder loads into the game": "1 arquivo na pasta é carregado no jogo",
@@ -1087,7 +1159,15 @@
   "Processor": "Processador",
   "{a} of {b} GB": "{a} de {b} GB",
   "All sessions": "Todas as sessões",
-  "Done. Windows runs it on the fast card from its next start.": "Pronto. O Windows vai usar a placa rápida a partir do próximo início."
+  "Done. Windows runs it on the fast card from its next start.": "Pronto. O Windows vai usar a placa rápida a partir do próximo início.",
+  "slowest 1%: {n}": "1% mais lento: {n}",
+  "Measure frame rates": "Medir taxas de quadros",
+  "Windows asks once: it adds you to its Performance Log Users group.": "O Windows pergunta uma vez: ele adiciona você ao grupo Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Saia da sua conta no Windows e entre de novo para começar.",
+  "Windows refused. Restart the PC.": "O Windows recusou. Reinicie o PC.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Quase pronto: saia da sua conta no Windows e entre de novo, ou reinicie o PC. As taxas de quadros aparecem depois da próxima sessão.",
+  "Frame rates are on. They show after your next session.": "As taxas de quadros estão ativadas. Elas aparecem depois da sua próxima sessão.",
+  "Frame rates are off, and your Windows user is as it was before.": "As taxas de quadros estão desativadas, e seu usuário do Windows está como antes."
  },
  "ru": {
   "1 file in its folder loads into the game": "1 файл в папке загружается в игру",
@@ -1196,7 +1276,15 @@
   "Processor": "Процессор",
   "{a} of {b} GB": "{a} из {b} ГБ",
   "All sessions": "Все сессии",
-  "Done. Windows runs it on the fast card from its next start.": "Готово. Со следующего запуска игра пойдёт на быстрой карте."
+  "Done. Windows runs it on the fast card from its next start.": "Готово. Со следующего запуска игра пойдёт на быстрой карте.",
+  "slowest 1%: {n}": "самый медленный 1%: {n}",
+  "Measure frame rates": "Измерять частоту кадров",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows спросит один раз: он добавит вас в свою группу Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Чтобы начать, выйдите из Windows и войдите снова.",
+  "Windows refused. Restart the PC.": "Windows отказал. Перезагрузите ПК.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Почти готово: выйдите из Windows и войдите снова или перезагрузите ПК. Частота кадров появится после следующей сессии.",
+  "Frame rates are on. They show after your next session.": "Измерение частоты кадров включено. Она появится после вашей следующей сессии.",
+  "Frame rates are off, and your Windows user is as it was before.": "Измерение частоты кадров выключено, и ваш пользователь Windows такой же, как раньше."
  },
  "tr": {
   "1 file in its folder loads into the game": "Klasöründeki 1 dosya oyuna yükleniyor",
@@ -1305,7 +1393,15 @@
   "Processor": "İşlemci",
   "{a} of {b} GB": "{a} / {b} GB",
   "All sessions": "Tüm oturumlar",
-  "Done. Windows runs it on the fast card from its next start.": "Tamam. Oyun bir sonraki açılıştan itibaren hızlı kartta çalışır."
+  "Done. Windows runs it on the fast card from its next start.": "Tamam. Oyun bir sonraki açılıştan itibaren hızlı kartta çalışır.",
+  "slowest 1%: {n}": "en yavaş %1: {n}",
+  "Measure frame rates": "Kare hızlarını ölç",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows bir kez sorar: seni Performance Log Users grubuna ekler.",
+  "Sign out of Windows and in again to start.": "Başlamak için Windows oturumunu kapatıp yeniden aç.",
+  "Windows refused. Restart the PC.": "Windows reddetti. Bilgisayarı yeniden başlat.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Neredeyse tamam: Windows oturumunu kapatıp yeniden aç ya da bilgisayarı yeniden başlat. Kare hızları bir sonraki oturumdan sonra görünür.",
+  "Frame rates are on. They show after your next session.": "Kare hızları açık. Bir sonraki oturumundan sonra görünür.",
+  "Frame rates are off, and your Windows user is as it was before.": "Kare hızları kapalı ve Windows kullanıcın önceki hâlinde."
  },
  "uk": {
   "1 file in its folder loads into the game": "1 файл у папці завантажується в гру",
@@ -1414,7 +1510,15 @@
   "Processor": "Процесор",
   "{a} of {b} GB": "{a} з {b} ГБ",
   "All sessions": "Усі сесії",
-  "Done. Windows runs it on the fast card from its next start.": "Готово. З наступного запуску гра піде на швидкій карті."
+  "Done. Windows runs it on the fast card from its next start.": "Готово. З наступного запуску гра піде на швидкій карті.",
+  "slowest 1%: {n}": "найповільніший 1%: {n}",
+  "Measure frame rates": "Вимірювати частоту кадрів",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows спитає один раз: він додасть тебе до своєї групи Performance Log Users.",
+  "Sign out of Windows and in again to start.": "Щоб почати, вийди з Windows і ввійди знову.",
+  "Windows refused. Restart the PC.": "Windows відмовив. Перезавантаж ПК.",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "Майже готово: вийди з Windows і ввійди знову або перезавантаж ПК. Частота кадрів з'явиться після наступної сесії.",
+  "Frame rates are on. They show after your next session.": "Вимірювання частоти кадрів увімкнено. Вона з'явиться після твоєї наступної сесії.",
+  "Frame rates are off, and your Windows user is as it was before.": "Вимірювання частоти кадрів вимкнено, і твій користувач Windows такий самий, як раніше."
  },
  "zh": {
   "1 file in its folder loads into the game": "文件夹里有 1 个文件会加载进游戏",
@@ -1523,6 +1627,14 @@
   "Processor": "处理器",
   "{a} of {b} GB": "{a} / {b} GB",
   "All sessions": "所有会话",
-  "Done. Windows runs it on the fast card from its next start.": "完成。下次启动起会用快的显卡运行。"
+  "Done. Windows runs it on the fast card from its next start.": "完成。下次启动起会用快的显卡运行。",
+  "slowest 1%: {n}": "最慢的 1%：{n}",
+  "Measure frame rates": "测量帧率",
+  "Windows asks once: it adds you to its Performance Log Users group.": "Windows 会询问一次：它会把你加入 Performance Log Users 组。",
+  "Sign out of Windows and in again to start.": "注销 Windows 并重新登录后即可开始。",
+  "Windows refused. Restart the PC.": "Windows 拒绝了。请重启电脑。",
+  "Almost done: sign out of Windows and in again, or restart the PC. Frame rates show after the next session.": "即将完成：请注销 Windows 并重新登录，或重启电脑。下次会话后会显示帧率。",
+  "Frame rates are on. They show after your next session.": "帧率测量已开启。下次会话后会显示帧率。",
+  "Frame rates are off, and your Windows user is as it was before.": "帧率测量已关闭，你的 Windows 用户和之前一样。"
  }
 }

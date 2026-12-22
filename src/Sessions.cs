@@ -13,7 +13,7 @@ namespace CalloutsHelper;
 // Windows' own performance counters (the ones Task Manager shows), and only while the game is the window in front. After it closes:
 // the middle and high values, what was full, the graphics settings the game had, whether it crashed. No administrator rights.
 // Nothing here opens, reads or touches the game's program: the counters are Windows', the settings are read from the game's files.
-// Not frame rates: Windows gives those only to administrators (or the "Performance Log Users" group).
+// Frame rates too, when the player turned them on (Frames.cs): Windows gives those only to administrators and one group of users.
 // The last 60 sessions of a game are kept in this helper's own folder (sessions.json). With reports on, a session's summary goes
 // to callouts.io (Auto.Send), so settings can be compared by graphics card.
 public static class Sessions
@@ -159,6 +159,7 @@ public static class Sessions
     {
         readonly GameDef g; IntPtr q, cGpu, cMem, cCpu; string luid = ""; Card? card;
         readonly List<double> gpu = new(), game = new(), mem = new(), cpu = new(), core = new(); double ramMin = double.MaxValue; int seen;
+        Frames.Meter? fm; bool wasFront; readonly List<double> fps = new(), low = new(); int hitch, shown; double shownMs;
         public Meter(GameDef g)
         {
             this.g = g; if (PdhOpenQueryW(null, IntPtr.Zero, out q) != 0) throw new Exception("performance counters are not available");
@@ -172,7 +173,11 @@ public static class Sessions
             if (PdhCollectQueryData(q) != 0) return; seen++;
             var pids = new HashSet<string>(); foreach (var n in g.Processes) foreach (var p in Procs.Of(n)) pids.Add(p.ToString());
             if (pids.Count == 0) return;
-            if (!any) { GetWindowThreadProcessId(GetForegroundWindow(), out var front); if (!pids.Contains(front.ToString())) return; }
+            GetWindowThreadProcessId(GetForegroundWindow(), out var front); var inFront = pids.Contains(front.ToString()); if (any && !inFront) { inFront = true; front = uint.Parse(pids.First()); }
+            // the pictures since the last look, when the game was in front both times
+            if (inFront && fm?.Pid != (int)front) { fm?.Dispose(); fm = Frames.Meter.Open((int)front); wasFront = false; }
+            if (fm != null) { var f = fm.Cut(); if (inFront && wasFront) Pictures(f); }
+            wasFront = inFront; if (!inFront) return;
             // the busiest 3D engine the game draws on: how busy it is in all, and with the game alone
             var all = new Dictionary<string, double>(); var own = new Dictionary<string, double>();
             foreach (var (name, v) in Read(cGpu))
@@ -191,6 +196,14 @@ public static class Sessions
             if (tot >= 0) cpu.Add(tot); if (max >= 0) core.Add(max);
             var ms = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() }; if (GlobalMemoryStatusEx(ref ms)) ramMin = Math.Min(ramMin, ms.ullAvailPhys / 1073741824.0);
         }
+        // One look's pictures (5 seconds): how many a second, and the rate the slowest 1 in 100 came at. Under 5 a second is loading, not playing.
+        // A hitch: a picture that took over 100 ms and four times as long as usual then.
+        void Pictures(List<float> ms)
+        {
+            double sum = 0; foreach (var x in ms) sum += x; if (ms.Count < 10 || sum <= 0 || ms.Count / sum * 1000 < 5) return;
+            ms.Sort(); var mid = ms[ms.Count / 2]; fps.Add(ms.Count / sum * 1000); low.Add(1000 / ms[(int)Math.Min(ms.Count - 1, Math.Floor(ms.Count * .99))]);
+            foreach (var x in ms) if (x > 100 && x > mid * 4) hitch++; shown += ms.Count; shownMs += sum;
+        }
         static double At(List<double> l, double p) { var s = l.OrderBy(x => x).ToList(); return s[(int)Math.Min(s.Count - 1, Math.Floor(p * s.Count))]; }
         public JsonObject? Summary()
         {
@@ -202,6 +215,7 @@ public static class Sessions
             if (card != null && card.Name.Length > 0) { o["card"] = card.Name; if (card.GB >= 2 /* (the processor's own graphics set aside next to none: "full" says nothing there) */) { o["vramGB"] = Math.Round(card.GB, 1); if (mem.Count > 0) memShare = At(mem, .5) / card.GB; } }
             o["cpu"] = Math.Round(At(cpu, .5)); o["cpuHigh"] = Math.Round(At(cpu, .95)); var c50 = core.Count > 0 ? At(core, .5) : 0; o["core"] = Math.Round(c50);
             if (ramMin < double.MaxValue) o["ramFree"] = Math.Round(ramMin, 1);
+            if (fps.Count >= (Any ? 3 : 12)) { o["fps"] = Math.Round(At(fps, .5)); o["fpsLow"] = Math.Round(At(low, .5)); o["hitch"] = Math.Round(hitch / (shownMs / 600000), 1); }      // (hitches in 10 minutes)
             // what was full most of the time: the video memory, the graphics card, one processor core; else nothing (a frame limit, V-Sync, the server)
             o["full"] = memShare >= .95 ? "vram" : g50 >= 93 ? "gpu" : c50 >= 88 || At(cpu, .5) >= 85 ? "cpu" : g50 < 0 ? "" : "none";
             return o;
@@ -220,7 +234,7 @@ public static class Sessions
             finally { Marshal.FreeHGlobal(buf); }
             return r;
         }
-        public void Dispose() { if (q != IntPtr.Zero) { PdhCloseQuery(q); q = IntPtr.Zero; } }
+        public void Dispose() { fm?.Dispose(); fm = null; if (q != IntPtr.Zero) { PdhCloseQuery(q); q = IntPtr.Zero; } }
     }
 
     // the graphics card a counter names by its number (LUID): its name and memory, from Windows' display kernel (no rights needed)

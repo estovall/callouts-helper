@@ -28,12 +28,13 @@ public static class Updater
 
     public static void Start()
     {
-        CleanOld();
+        if (App.IsInstalledCopy) { CleanOld(); _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => CleanOld()); }
         if (App.UpdateRepo.Length == 0 || !App.IsInstalledCopy) return;
         timer = new System.Threading.Timer(_ => { if (Settings.AutoUpdate) _ = Check(false); }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(6));
     }
 
-    static void CleanOld() { try { var old = Path.Combine(App.InstallDir, "CalloutsHelper.old.exe"); if (File.Exists(old)) File.Delete(old); } catch { } }
+    // the programs earlier updates put aside: one that is still running cannot be deleted, so each has its own name and is tried again later
+    public static void CleanOld(string? folder = null) { try { foreach (var f in Directory.GetFiles(folder ?? App.InstallDir, "CalloutsHelper.old*.exe")) try { File.Delete(f); } catch { } } catch { } }
 
     public static bool Verify(byte[] manifest, string sigB64)
     {
@@ -64,6 +65,8 @@ public static class Updater
         if (App.UpdateRepo.Length == 0 || Interlocked.CompareExchange(ref busy, 1, 0) != 0) return;
         try
         {
+            // (a newer one is on the disk already: this is the old copy, still running after an update. It makes way for it.)
+            if (App.IsInstalledCopy && InstalledVersion() is { } onDisk && V(onDisk) > V(App.Version)) { Log.Write($"update: {onDisk} is installed already; starting it"); HandOver(); return; }
             var rel = JsonNode.Parse(await http.GetStringAsync($"https://api.github.com/repos/{App.UpdateRepo}/releases/latest"))!;
             string? Url(string name) => (rel["assets"] as JsonArray)?.FirstOrDefault(a => a?["name"]?.GetValue<string>() == name)?["browser_download_url"]?.GetValue<string>();
             var mu = Url("CalloutsHelper.json"); var su = Url("CalloutsHelper.json.sig"); var eu = Url("CalloutsHelper.exe");
@@ -81,21 +84,37 @@ public static class Updater
         finally { Interlocked.Exchange(ref busy, 0); }
     }
 
-    // Puts the new program in place of this one and starts it. (A running program cannot be overwritten on Windows, but it
-    // can be renamed: this one becomes CalloutsHelper.old.exe, deleted by the new one when it starts.)
+    static string? InstalledVersion() { try { return FileVersionInfo.GetVersionInfo(App.InstalledExe) is { FileMajorPart: var a, FileMinorPart: var b, FileBuildPart: var c } ? $"{a}.{b}.{c}" : null; } catch { return null; } }
+
     static void Apply(byte[] exe, string ver)
     {
-        var dir = App.InstallDir; var cur = App.InstalledExe; var neu = Path.Combine(dir, "CalloutsHelper.new.exe"); var old = Path.Combine(dir, "CalloutsHelper.old.exe");
+        Swap(App.InstallDir, exe);
+        Install.WriteUninstallEntry(ver);
+        Log.Write($"updated to {ver}");
+        HandOver();
+    }
+    // starts the program on the disk and ends this one, whatever happens: if closing hangs, it is ended after 10 seconds
+    static void HandOver()
+    {
+        Process.Start(new ProcessStartInfo(App.InstalledExe, "--after-update") { UseShellExecute = false })?.Dispose();
+        new Thread(() => { Thread.Sleep(10000); Environment.Exit(0); }) { IsBackground = true }.Start();
+        Program.ReleaseAndQuit();
+    }
+
+    // Puts the new program in place of the installed one. (A running program cannot be overwritten on Windows, but it can be renamed:
+    // it becomes CalloutsHelper.old-<number>.exe, deleted when the new one runs. Until 0.13.0 that name was always CalloutsHelper.old.exe:
+    // one leftover that could not be deleted made every later update fail with "Cannot create a file when that file already exists";
+    // the owner, 21 December 2026: "this happens every time".)
+    public static void Swap(string dir, byte[] exe)
+    {
+        CleanOld(dir); var tag = DateTime.UtcNow.Ticks.ToString("x");
+        var cur = Path.Combine(dir, "CalloutsHelper.exe"); var neu = Path.Combine(dir, $"CalloutsHelper.new-{tag}.exe"); var old = Path.Combine(dir, $"CalloutsHelper.old-{tag}.exe");
+        try { foreach (var f in Directory.GetFiles(dir, "CalloutsHelper.new*.exe")) try { File.Delete(f); } catch { } } catch { }      // (an update that was cut off)
         File.WriteAllBytes(neu, exe);
         // (an antivirus reads a program just written before letting go of it: the renames are tried again for up to 20 seconds)
         static void Retry(Action a) { for (var i = 0; ; i++) { try { a(); return; } catch (IOException) when (i < 40) { Thread.Sleep(500); } catch (UnauthorizedAccessException) when (i < 40) { Thread.Sleep(500); } } }
-        try { if (File.Exists(old)) Retry(() => File.Delete(old)); } catch { }
-        Retry(() => File.Move(cur, old));
+        if (File.Exists(cur)) Retry(() => File.Move(cur, old));
         try { Retry(() => File.Move(neu, cur)); }
-        catch { Retry(() => File.Move(old, cur)); throw; }
-        Install.WriteUninstallEntry(ver);
-        Log.Write($"updated to {ver}");
-        Process.Start(new ProcessStartInfo(cur, "--after-update") { UseShellExecute = false })?.Dispose();
-        Program.ReleaseAndQuit();
+        catch { if (File.Exists(old)) Retry(() => File.Move(old, cur)); throw; }
     }
 }

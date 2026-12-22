@@ -160,7 +160,7 @@ public static class Panel
         var o2 = new JsonObject
         {
             ["version"] = App.Version, ["connected"] = DateTime.UtcNow - Server.LastSeen < TimeSpan.FromMinutes(2), ["games"] = games, ["events"] = Auto.Events(0),
-            ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
+            ["fps"] = Frames.State(), ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
             ["welcome"] = Settings.Str("welcomed") != "1", ["updated"] = Settings.Str("seenVersion") is { Length: > 0 } sv && sv != App.Version ? App.Version : null,
             ["lang"] = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_LANG") is { Length: > 0 } tl ? tl : System.Globalization.CultureInfo.CurrentUICulture.Name,      // (the env value: testing only)
         };
@@ -213,6 +213,7 @@ public static class Panel
             case "set":
                 {
                     var k = m["key"]?.GetValue<string>(); var v = m["on"]?.GetValue<bool>() == true;
+                    if (k == "fps") { var (c, s) = await Frames.Set(v); Notice(s, c != 200); break; }
                     if (k == "sendReports") Settings.SendReports = v; else if (k == "autoUpdate") Settings.AutoUpdate = v;
                     else if (k == "startWithWindows") { Settings.StartWithWindows = v; Install.SetStartWithWindows(v); }
                     break;

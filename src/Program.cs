@@ -23,6 +23,7 @@ public static class Program
             if (a == "--uninstall") { if (File.Exists(App.InstalledExe)) Install.UninstallAsk(); return 0; }
             // (for the release script: is a signed release in this folder one that this helper would install? 0: yes)
             if (a == "--verify-release" && args.Length > 1) return Updater.VerifyFolder(args[1]) ? 0 : 2;
+            if (a == "--swap-test" && args.Length > 2) { Updater.Swap(args[1], File.ReadAllBytes(args[2])); Console.WriteLine("swapped"); return 0; }      // (an update's file step, in a folder of its own, for tests)
             if (a == "--print-tip") { Console.WriteLine(Ui.Tip()); return 0; }      // (the tray icon's hover text, for tests)
             if (a == "--summarize-capture" && args.Length > 1) { Console.WriteLine(Net.Summarize(args[1], DateTime.UtcNow).ToJsonString()); return 0; }      // (a recording's summary, for tests)
 
@@ -37,6 +38,8 @@ public static class Program
                 // (the copy this one replaces is still closing: wait for it)
                 try { first = one.WaitOne(TimeSpan.FromSeconds(15)); } catch (AbandonedMutexException) { first = true; }
             }
+            // (it did not close in time: a leftover copy, ended here so that the new one does run)
+            if (!first && a is "--after-update" or "--installed" && Install.EndLeftovers()) try { first = one.WaitOne(TimeSpan.FromSeconds(10)); } catch (AbandonedMutexException) { first = true; }
             if (!first)
             {
                 // (from the Start menu while it runs: the running copy opens its panel; an older copy without that, the site as before)
@@ -86,7 +89,7 @@ public static class Program
 
     public static void ReleaseAndQuit()
     {
-        try { one?.ReleaseMutex(); one?.Dispose(); one = null; } catch { }
+        try { one?.ReleaseMutex(); } catch { }      // (only the thread that took it may let go of it; ending does it otherwise)
         Ui.Quit();
     }
 }
