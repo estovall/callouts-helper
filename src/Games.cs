@@ -64,6 +64,7 @@ public static class Games
         {
             Exes = new[] { @"Bodycam\Binaries\Win64\Bodycam-Win64-Shipping.exe", "Bodycam.exe" }, AntiCheat = "eac", LogFile = @"Logs\Bodycam.log", CrashDir = "Crashes",
             Errors = new[] { "eac", "unreal", "gpu" },
+            Ignore = new[] { @"^Bodycam/Binaries/Win64/Bodycam-Win64-Shipping\.exe\.local$" },      // (the game makes it itself while it runs; Steam does not install it)
             Snap = new(
                 new[] { "sg.ShadowQuality", "sg.GlobalIlluminationQuality", "sg.ReflectionQuality", "sg.EffectsQuality", "sg.ViewDistanceQuality", "sg.ShadingQuality", "sg.FoliageQuality", "sg.PostProcessQuality", "sg.AntiAliasingQuality", "sg.TextureQuality", "FrameRateLimit", "FullscreenMode", "ResolutionSizeX", "ResolutionSizeY" },
                 new[] { "Upscaling Method", "Upscaling Quality", "AA Method", "Frame Generation Method", "FG Method", "DLSS Frames", "VSync", "Resolution Scale", "Magnified Optics Quality", "Motion Blur Quality", "Virtual Shadow Maps" },
