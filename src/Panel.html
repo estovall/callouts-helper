@@ -34,6 +34,7 @@ button { display: inline-flex; align-items: center; justify-content: center; min
 button:hover { border-color: var(--paper); background: color-mix(in srgb, var(--paper) 6%, transparent); }
 button.red { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 650; } button.red:hover { filter: brightness(1.1); background: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
+.last .vd { margin: 9px 0 4px; padding: 0; font-weight: 400; color: var(--dim); line-height: 1.45; } .last .vd b { display: block; color: var(--paper); }
 .last { padding: 10px 0 2px; border-top: 1px solid var(--rule); position: relative; } .last p { margin: 0 0 7px; padding-inline-end: 112px; font-weight: 600; line-height: 1.35; } .last p small { display: block; margin-top: 3px; color: var(--faint); font: 500 11px/1 var(--mono); } .last button { position: absolute; top: 5px; inset-inline-end: 0; min-height: 26px; padding: 0 9px; font-size: 12px; }
 .m { display: grid; grid-template-columns: 96px 1fr 92px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--dim); padding: 2px 0; } .m i { height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .m i b { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .m em { font: 500 11.5px/1 var(--mono); color: var(--paper); text-align: end; } .m.full i b { background: var(--warn); } .m.full em { color: var(--warn); }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -71,12 +72,25 @@ const SITE = "https://callouts.io";
 const L = __I18N__; let LG = "en";
 const T = (s, o) => { let x = (L[LG] && L[LG][s]) || s; if (o) x = x.replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m)); return x; };
 const setLang = (c) => { const two = String(c || "en").toLowerCase().split("-")[0]; LG = L[two] ? two : "en"; document.documentElement.lang = LG; document.documentElement.dir = LG === "ar" ? "rtl" : "ltr"; };
-const KNOWN = { handshake: "The anti-cheat check did not finish in time", notauth: "Not signed in to the anti-cheat in time", token: "Your sign-in was rejected", register: "The anti-cheat could not register you", dropped: "The connection to the match dropped", timeout: "The connection to the match timed out", gpucrash: "The graphics card crashed", hang: "The game froze waiting for the graphics card", device: "The graphics card stopped responding", vram: "The graphics card ran out of memory", ram: "The PC ran out of memory", assert: "The game stopped itself on an error in its code", access: "The game used memory it did not have", untrusted: "The anti-cheat did not trust a file" };
+const KNOWN = { handshake: "The anti-cheat check did not finish in time", notauth: "Not signed in to the anti-cheat in time", token: "Your sign-in was rejected", register: "The anti-cheat could not register you", dropped: "The connection to the match dropped", timeout: "The connection to the match timed out", gpucrash: "The graphics card crashed", hang: "The game froze waiting for the graphics card", device: "The graphics card stopped responding", vram: "The graphics card ran out of memory", rhi11: "The game was told to start in DirectX 11", framegen: "NVIDIA frame generation failed", resize: "The game could not change its window", ram: "The PC ran out of memory", assert: "The game stopped itself on an error in its code", access: "The game used memory it did not have", untrusted: "The anti-cheat did not trust a file" };
 let S = null, said = null, busy = "";
 const ago = (t) => { if (!t) return ""; const s = (Date.now() - Date.parse(t)) / 1000; return s < 60 ? T("just now") : s < 3600 ? T("{n} min ago", { n: Math.round(s / 60) }) : s < 86400 ? T("{n} h ago", { n: Math.round(s / 3600) }) : T("{n} d ago", { n: Math.round(s / 86400) }); };
 const send = (o) => W && W.postMessage(o);
 function row(ok, title, sub, act) { return `<div class="row${ok === true ? " ok" : ok === null ? " wait" : ""}"><i>${ok === true ? "✓" : ok === null ? "?" : "!"}</i><div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>${act || ""}</div>`; }
 const btn = (cmd, game, label, red, extra) => `<button data-cmd="${cmd}" data-game="${esc(game)}"${red ? ' class="red"' : ""}${busy ? " disabled" : ""}${extra || ""}>${esc(label)}</button>`;
+// did the change callouts.io put in help? The same rules and words as the site's sessions.js, verdict: only what was measured
+const GFX = new Set(["gpucrash", "hang", "device", "vram", "ram", "framegen", "resize", "assert", "access"]);
+function verdict(g) {
+  if (!g.mark || !g.ran) return ""; const t = Date.parse(g.mark), mid = (l) => { const a = l.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
+  const sum = (l) => ({ n: l.length, pmins: l.reduce((m, s) => m + (s.perf ? s.mins || 0 : 0), 0), broke: l.filter((s) => s.crashed || (s.known || []).some((k) => GFX.has(k))).length, fps: mid(l.map((s) => s.fps)) });
+  const s = sum(g.ran.filter((x) => Date.parse(x.at) > t)), b = sum(g.ran.filter((x) => Date.parse(x.at) <= t).slice(-10));
+  if (!s.n) return ""; if (b.pmins < 20) return T("There are too few sessions from before the change to say whether it helped.");
+  if (s.pmins < 20) return T("Play {n} more minutes and this says whether the change helped.", { n: Math.max(5, Math.ceil(20 - s.pmins)) });
+  const A = Math.round(s.fps), B = Math.round(b.fps), r = s.fps != null && b.fps ? s.fps / b.fps - 1 : null;
+  const f = r == null ? T("There are no frame rates from both before and since the change, so smoothness cannot be compared.") : Math.abs(r) < .05 ? T("About the same frame rate: {a} per second, {b} before.", { a: A, b: B }) : r > 0 ? T("More frames: {a} per second, up from {b}.", { a: A, b: B }) : T("Fewer frames: {a} per second, down from {b}.", { a: A, b: B });
+  const c = !s.broke && !b.broke ? T("No crashes, before or since.") : T("Crashes: {a} of {b} sessions since, {c} of {d} before.", { a: s.broke, b: s.n, c: b.broke, d: b.n });
+  return f + " " + c + (s.n < 3 || b.n < 3 ? " " + T("Those are only a few sessions, so take it as a first sign.") : "");
+}
 function game(g) {
   const rows = [];
   if (g.eacOk === false) rows.push(row(false, T("The anti-cheat is not set up"), T("Repairing reinstalls it; Windows asks once."), btn("eac", g.id, T("Repair"), true)));
@@ -90,7 +104,7 @@ function game(g) {
   // (0.12.0) how the last session ran: Windows' own counters, Sessions.cs
   const lp = g.last && g.last.perf, bar = (l, v, max, txt, full) => `<div class="m${full ? " full" : ""}"><span>${esc(T(l))}</span><i><b style="width:${Math.max(2, Math.min(100, (100 * v) / max)).toFixed(0)}%"></b></i><em>${esc(txt)}</em></div>`;
   const last = !lp ? "" : `<div class="last"><p>${esc(T("Last session, {n} min", { n: Math.round(g.last.mins) }))}<small>${lp.fps == null ? "" : `<b>${lp.fps} fps</b> · ${esc(T("slowest 1%: {n}", { n: lp.fpsLow }))} · `}${esc(ago(g.last.at))}</small></p>${lp.gpu == null ? "" : bar("Graphics card", lp.gpu, 100, lp.gpu + "%", false)}${lp.vram == null || !lp.vramGB ? "" : bar("Video memory", lp.vram, lp.vramGB, T("{a} of {b} GB", { a: lp.vram, b: lp.vramGB }), lp.full === "vram")}${bar("Processor", lp.cpu, 100, lp.cpu + "%", false)}
-    <button data-open="/me/#game=${esc(g.id)}">${esc(T("All sessions"))}</button></div>`;
+    ${(() => { const v = verdict(g); return v ? `<p class="vd"><b>${esc(T("Since your settings change"))}</b> ${esc(v)}</p>` : ""; })()}<button data-open="/me/#game=${esc(g.id)}">${esc(T("All sessions"))}</button></div>`;
   const sub = g.checking ? `<span><i class="spin"></i> ${esc(T("Checking"))}</span>` : g.running ? `<span>${esc(T("Running"))}</span>` : g.at ? `<span>${esc(T("Checked {when}", { when: ago(g.at) }))}</span>` : "";
   return `<section class="game"><div class="gh"><b>${esc(g.name)}</b>${sub}</div>${rows.join("")}${last}
     ${said && said.game === g.id ? `<p class="say${said.bad ? " bad" : ""}">${esc(T(said.say))}</p>` : ""}

@@ -21,6 +21,13 @@ const files = [];
   }
 })(root, "");
 
+// Only what Steam put there. On 17 December 2026 a file copied into the folder by hand two hours after the game's own went onto the
+// list, and the helper told nearly every player that a game file was missing. Steam writes the build's files, then its appmanifest:
+// a file newer than that (ten minutes' grace) is not Steam's, and no list is made until somebody has looked.
+const steamDone = Number((/"LastUpdated"\s+"(\d+)"/.exec(fs.readFileSync(acf, "utf8")) || [])[1] || 0) * 1000;
+const strange = steamDone ? files.filter((f) => fs.statSync(f.full).mtimeMs > steamDone + 600e3).map((f) => f.p) : [];
+if (strange.length) { console.error(`not Steam's (newer than the build itself), no list made:\n  ${strange.slice(0, 20).join("\n  ")}`); process.exit(2); }
+
 const sha = (f) => new Promise((ok, bad) => { const h = crypto.createHash("sha256"); fs.createReadStream(f, { highWaterMark: 4 << 20 }).on("data", (d) => h.update(d)).on("end", () => ok(h.digest("hex"))).on("error", bad); });
 let done = 0, bytes = 0; const t0 = Date.now();
 for (const f of files) { const st = fs.statSync(f.full); f.s = st.size; f.h = await sha(f.full); bytes += st.size; if (++done % 50 === 0) console.log(`${done}/${files.length} files, ${(bytes / 1e9).toFixed(1)} GB, ${((Date.now() - t0) / 1000).toFixed(0)} s`); }

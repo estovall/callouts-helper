@@ -154,6 +154,7 @@ public static class Panel
             }
             o["wrongCard"] = Sessions.WrongCard(g);
             if (Sessions.Last(g) is { } ls) o["last"] = new JsonObject { ["at"] = ls["at"]?.DeepClone(), ["mins"] = ls["mins"]?.DeepClone(), ["crashed"] = ls["crashed"]?.DeepClone(), ["perf"] = ls["perf"]?.DeepClone() };      // (0.12.0: how the last session ran)
+            if (Sessions.Mark(g) is { } mk) { o["mark"] = mk["at"]?.DeepClone(); o["ran"] = new JsonArray(Sessions.List(g).Select(x => (JsonNode?)new JsonObject { ["at"] = x!["at"]?.DeepClone(), ["mins"] = x["mins"]?.DeepClone(), ["crashed"] = x["crashed"]?.DeepClone(), ["known"] = x["known"]?.DeepClone(), ["perf"] = x["perf"] != null, ["fps"] = x["perf"]?["fps"]?.DeepClone() }).ToArray()); }      // (0.14.0: did the change callouts.io put in help? The panel says it: Panel.html, verdict)
             var crash = Check.Crashes(g).FirstOrDefault(); if (crash != null) o["crash"] = new JsonObject { ["at"] = crash["at"]?.DeepClone(), ["error"] = crash["error"]?.DeepClone(), ["known"] = new JsonArray(Auto.KnownIn(crash["error"]?.GetValue<string>() ?? "", g).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
             games.Add((JsonNode)o);
         }

@@ -34,11 +34,14 @@ public static class Auto
         ("gpucrash", new(@"GPU Crash dump Triggered|Aftermath", RegexOptions.IgnoreCase), "the graphics card crashed"),
         ("hang", new(@"timed out waiting for RenderThread|GPU hang", RegexOptions.IgnoreCase), "the game froze waiting for the graphics card"),
         ("device", new(@"DXGI_ERROR_DEVICE_(REMOVED|HUNG|RESET)|GPU crashed|D3D Device (Removed|Lost)|device removed", RegexOptions.IgnoreCase), "the graphics card stopped responding"),
+        ("rhi11", new(@"Unable to launch with RHI '?D3D11", RegexOptions.IgnoreCase), "the game was told to start in DirectX 11"),
+        ("framegen", new(@"(Streamline/)?DLSSG[^\n]{0,40}failed", RegexOptions.IgnoreCase), "NVIDIA frame generation failed"),
+        ("resize", new(@"ResizeBuffers\([\s\S]{0,300}?failed", RegexOptions.IgnoreCase), "the game could not change its window"),
         ("vram", new(@"out of video memory|OutOfVideoMemory", RegexOptions.IgnoreCase), "the graphics card ran out of memory"),
         ("ram", new(@"Ran out of memory|Out of memory trying to allocate", RegexOptions.None), "the PC ran out of memory"),
         ("untrusted", new(@"Untrusted system file|Game security violation", RegexOptions.IgnoreCase), "the anti-cheat did not trust a file"),
         ("timeout", new(@"Connection TIMED OUT|NetworkFailure.*(ConnectionTimeout|ConnectionLost)|ConnectionLost", RegexOptions.IgnoreCase), "the connection to the match timed out"),
-        ("assert", new(@"Assertion failed|Fatal error!?\s*:?\s*\[File:", RegexOptions.IgnoreCase), "the game stopped itself on an error in its own code"),
+        ("assert", new(@"Assertion failed|Fatal error!?\s*:?\s*\[File:|LowLevelFatalError(?![\s\S]{0,900}?(Unable to launch with RHI|DLSSG|ResizeBuffers|DXGI_ERROR_DEVICE|out of video memory|OutOfVideoMemory))", RegexOptions.IgnoreCase), "the game stopped itself on an error in its own code"),
         ("access", new(@"EXCEPTION_ACCESS_VIOLATION", RegexOptions.None), "the game used memory it did not have"),
     };
     // What happened lately, for the callouts.io pages that are open (0.7.0, GET /v1/events): a page waiting on /v1/wait hears of it at once
@@ -49,7 +52,7 @@ public static class Auto
         Store.Changed();
     }
     public static JsonArray Events(long since) { lock (events) return new JsonArray(events.Where(e => e["id"]!.GetValue<long>() > since).Select(e => (JsonNode?)e.DeepClone()).ToArray()); }
-    static readonly Dictionary<string, string> Group = new() { ["timeout"] = "unreal", ["handshake"] = "eac", ["notauth"] = "eac", ["token"] = "eac", ["register"] = "eac", ["dropped"] = "eac", ["untrusted"] = "eac", ["gpucrash"] = "gpu", ["hang"] = "unreal", ["device"] = "gpu", ["vram"] = "gpu", ["ram"] = "unreal", ["assert"] = "unreal", ["access"] = "unreal" };
+    static readonly Dictionary<string, string> Group = new() { ["timeout"] = "unreal", ["handshake"] = "eac", ["notauth"] = "eac", ["token"] = "eac", ["register"] = "eac", ["dropped"] = "eac", ["untrusted"] = "eac", ["gpucrash"] = "gpu", ["hang"] = "unreal", ["device"] = "gpu", ["vram"] = "gpu", ["rhi11"] = "unreal", ["framegen"] = "unreal", ["resize"] = "unreal", ["ram"] = "unreal", ["assert"] = "unreal", ["access"] = "unreal" };
     public static List<string> KnownIn(string text, GameDef? g = null) => Known.Where(x => (g == null || g.Errors.Contains(Group.GetValueOrDefault(x.k, ""))) && x.re.IsMatch(text)).Select(x => x.k).ToList();
 
     public static void Start()
@@ -130,7 +133,7 @@ public static class Auto
         {
             var crashes = new JsonArray();
             foreach (var c in Check.Crashes(g))
-                crashes.Add((JsonNode)new JsonObject { ["at"] = c!["at"]?.DeepClone(), ["error"] = c["error"]?.DeepClone(), ["modules"] = new JsonArray(((c["modules"] as JsonArray) ?? new()).Where(m => m?["windows"]?.GetValue<bool>() != true).Select(m => (JsonNode?)JsonValue.Create(m!["name"]!.GetValue<string>())).ToArray()), ["known"] = new JsonArray(KnownIn(c["error"]?.GetValue<string>() ?? "").Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
+                crashes.Add((JsonNode)new JsonObject { ["at"] = c!["at"]?.DeepClone(), ["error"] = c["error"]?.DeepClone(), ["kind"] = c["kind"]?.DeepClone(), ["modules"] = new JsonArray(((c["modules"] as JsonArray) ?? new()).Where(m => m?["windows"]?.GetValue<bool>() != true).Select(m => (JsonNode?)JsonValue.Create(m!["name"]!.GetValue<string>())).ToArray()), ["known"] = new JsonArray(KnownIn(c["error"]?.GetValue<string>() ?? "").Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
             var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session?.DeepClone() };
             if (st["result"] is JsonObject r && r["error"] == null && r["found"]?.GetValue<bool>() != false)
             {

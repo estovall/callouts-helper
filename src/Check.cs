@@ -68,6 +68,17 @@ public static class Check
         var jf = Path.Combine(dir, $"{build}.json"); var sf = jf + ".sig";
         byte[]? list = null; string? sig = null;
         if (File.Exists(jf) && File.Exists(sf)) { list = File.ReadAllBytes(jf); sig = File.ReadAllText(sf); if (!Updater.Verify(list, sig)) list = null; }
+        // (0.14.0: a kept list is asked for again once it is 12 hours old, since a list can be corrected: until 22 December 2026 one
+        // named a file that was never the game's, and every helper that had it went on saying it was missing. No answer: the kept one.)
+        if (list != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(jf) > TimeSpan.FromHours(12))
+        {
+            try
+            {
+                var nl = await http.GetByteArrayAsync($"{ListUrl}{g.Id}/{build}.json"); var ns = await http.GetStringAsync($"{ListUrl}{g.Id}/{build}.json.sig");
+                if (Updater.Verify(nl, ns)) { if (!nl.AsSpan().SequenceEqual(list)) Log.Write($"check: the list of build {build} was corrected"); list = nl; sig = ns; File.WriteAllBytes(jf, nl); File.WriteAllText(sf, ns); }
+            }
+            catch (Exception e) { Log.Write("check: list again: " + e.Message); }
+        }
         if (list == null)
         {
             try
@@ -328,7 +339,7 @@ public static class Check
                 try
                 {
                     var x = System.Xml.Linq.XDocument.Load(xf.FullName); string? V(string n) => x.Descendants(n).FirstOrDefault()?.Value?.Trim();
-                    var msg = V("ErrorMessage") ?? ""; o["error"] = msg.Length > 400 ? msg[..400] : msg;
+                    var msg = V("ErrorMessage") ?? ""; o["error"] = msg.Length > 900 ? msg[..900] : msg;      // (400 cut the error code off the end of some)
                     o["kind"] = V("CrashType") ?? "";
                     var mods = new JsonArray(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var line in ((V("PCallStack") ?? "") + "\n" + (V("CallStack") ?? "")).Split('\n'))
