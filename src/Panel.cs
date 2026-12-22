@@ -152,6 +152,8 @@ public static class Panel
                 o["fwBlock"] = r["firewall"]?["block"]?.GetValue<int>() ?? 0;
                 o["beside"] = new JsonArray(((r["beside"] as JsonArray) ?? new()).Where(b => b?["kind"]?.GetValue<string>() is "refused" or "vpn").Select(b => b!.DeepClone()).ToArray());
             }
+            o["wrongCard"] = Sessions.WrongCard(g);
+            if (Sessions.Last(g) is { } ls) o["last"] = new JsonObject { ["at"] = ls["at"]?.DeepClone(), ["mins"] = ls["mins"]?.DeepClone(), ["crashed"] = ls["crashed"]?.DeepClone(), ["perf"] = ls["perf"]?.DeepClone() };      // (0.12.0: how the last session ran)
             var crash = Check.Crashes(g).FirstOrDefault(); if (crash != null) o["crash"] = new JsonObject { ["at"] = crash["at"]?.DeepClone(), ["error"] = crash["error"]?.DeepClone(), ["known"] = new JsonArray(Auto.KnownIn(crash["error"]?.GetValue<string>() ?? "", g).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
             games.Add((JsonNode)o);
         }
@@ -186,6 +188,7 @@ public static class Panel
                 if (((r["missing"] as JsonArray)?.Count ?? 0) + ((r["wrong"] as JsonArray)?.Count ?? 0) > 0) n++;
                 if ((r["beside"] as JsonArray)?.Any(b => b?["kind"]?.GetValue<string>() == "refused") == true) n++;
             }
+            if (Sessions.WrongCard(g) != null) n++;
             var c = Check.Crashes(g).FirstOrDefault();
             if (c?["at"]?.GetValue<string>() is { } at && DateTimeOffset.TryParse(at, out var t) && t.ToUnixTimeSeconds() > Math.Max(openedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 86400)) n++;
         }
@@ -203,6 +206,7 @@ public static class Panel
             case "verify": if (g != null) { Check.Verify(g); Say(200, "Steam is checking the game's files."); } break;
             case "eac": if (g != null) { var (c, s) = await Check.RepairEac(g); Say(c, s); Check.Start(g, false); } break;
             case "firewall": if (g != null) { var (c, s) = await Pc.FixFirewall(g); Say(c, s); Check.Start(g, false); } break;
+            case "gpu": if (g != null) { var (c, s) = Sessions.PreferCard(g); Say(c, c == 200 ? "Done. Windows runs it on the fast card from its next start." : s); } break;
             case "caches": if (g != null) { var (c, s) = Check.ClearCaches(g); Say(c, s); } break;
             case "launch": if (g != null) { if (!Store.IsRunning(g)) Play.Launch(g); Say(200, $"Starting {g.Name} through Steam."); } break;
             case "open": { var u = m["url"]?.GetValue<string>() ?? ""; if (u.StartsWith("https://callouts.io/")) { Ui.Open(u); Hide(); } break; }

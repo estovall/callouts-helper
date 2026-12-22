@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Callouts Helper</title>
 <style>
@@ -34,6 +34,8 @@ button { display: inline-flex; align-items: center; justify-content: center; min
 button:hover { border-color: var(--paper); background: color-mix(in srgb, var(--paper) 6%, transparent); }
 button.red { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 650; } button.red:hover { filter: brightness(1.1); background: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
+.last { padding: 10px 0 2px; border-top: 1px solid var(--rule); position: relative; } .last p { margin: 0 0 7px; padding-inline-end: 112px; font-weight: 600; line-height: 1.35; } .last p small { display: block; margin-top: 3px; color: var(--faint); font: 500 11px/1 var(--mono); } .last button { position: absolute; top: 5px; inset-inline-end: 0; min-height: 26px; padding: 0 9px; font-size: 12px; }
+.m { display: grid; grid-template-columns: 96px 1fr 92px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--dim); padding: 2px 0; } .m i { height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .m i b { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .m em { font: 500 11.5px/1 var(--mono); color: var(--paper); text-align: end; } .m.full i b { background: var(--warn); } .m.full em { color: var(--warn); }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .say { margin: 10px 0 0; padding: 9px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: 13px; }
 .say.bad { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); }
@@ -81,11 +83,16 @@ function game(g) {
   if (g.fwBlock > 0) rows.push(row(false, T("Windows Firewall blocks it"), T("Others cannot join a match you host."), btn("firewall", g.id, T("Fix"), true)));
   if (g.risky > 0) rows.push(row(false, g.risky === 1 ? T("1 file in its folder loads into the game") : T("{n} files in its folder load into the game", { n: g.risky }), T("Mods, ReShade or \"FPS boost\" files."), `<button data-open="/me/#game=${esc(g.id)}">${esc(T("See"))}</button>`));
   if (g.files > 0) rows.push(row(false, g.files === 1 ? T("1 game file is missing or changed") : T("{n} game files are missing or changed", { n: g.files }), "", btn("verify", g.id, T("Let Steam repair"))));
+  if (g.wrongCard) rows.push(row(false, T("It runs on the slow graphics card"), T("Your last session ran on {a}, not on your {b}.", { a: g.wrongCard.ran, b: g.wrongCard.have }), btn("gpu", g.id, T("Fix"), true)));
   for (const b of g.beside || []) rows.push(row(false, T("{name} is running", { name: b.name }), b.kind === "vpn" ? T("A VPN can stop other players reaching you, or slow matches. Turn it off if joining fails.") : T("The anti-cheat refuses it: close it before you play."), ""));
   if (g.crash && Date.now() - Date.parse(g.crash.at) < 7 * 864e5) rows.push(row(false, T("Crashed {when}", { when: ago(g.crash.at) }), (g.crash.known || []).map((k) => KNOWN[k]).filter(Boolean).map((x) => T(x))[0] || g.crash.error, `<button data-open="/me/#game=${esc(g.id)}">${esc(T("What to try"))}</button>`));
   if (!rows.length) rows.push(row(g.at ? true : null, g.at ? T("Everything looks fine") : T("Not checked yet"), g.at ? T("Checked {when}", { when: ago(g.at) }) : T("Press Check now."), ""));
+  // (0.12.0) how the last session ran: Windows' own counters, Sessions.cs
+  const lp = g.last && g.last.perf, bar = (l, v, max, txt, full) => `<div class="m${full ? " full" : ""}"><span>${esc(T(l))}</span><i><b style="width:${Math.max(2, Math.min(100, (100 * v) / max)).toFixed(0)}%"></b></i><em>${esc(txt)}</em></div>`;
+  const last = !lp ? "" : `<div class="last"><p>${esc(T("Last session, {n} min", { n: Math.round(g.last.mins) }))}<small>${esc(ago(g.last.at))}</small></p>${lp.gpu == null ? "" : bar("Graphics card", lp.gpu, 100, lp.gpu + "%", false)}${lp.vram == null || !lp.vramGB ? "" : bar("Video memory", lp.vram, lp.vramGB, T("{a} of {b} GB", { a: lp.vram, b: lp.vramGB }), lp.full === "vram")}${bar("Processor", lp.cpu, 100, lp.cpu + "%", false)}
+    <button data-open="/me/#game=${esc(g.id)}">${esc(T("All sessions"))}</button></div>`;
   const sub = g.checking ? `<span><i class="spin"></i> ${esc(T("Checking"))}</span>` : g.running ? `<span>${esc(T("Running"))}</span>` : g.at ? `<span>${esc(T("Checked {when}", { when: ago(g.at) }))}</span>` : "";
-  return `<section class="game"><div class="gh"><b>${esc(g.name)}</b>${sub}</div>${rows.join("")}
+  return `<section class="game"><div class="gh"><b>${esc(g.name)}</b>${sub}</div>${rows.join("")}${last}
     ${said && said.game === g.id ? `<p class="say${said.bad ? " bad" : ""}">${esc(T(said.say))}</p>` : ""}
     <div class="acts">${btn("check", g.id, T("Check now"), false, g.checking ? " disabled" : "")}${g.running ? "" : btn("launch", g.id, T("Start {name}", { name: g.name }))}${btn("caches", g.id, T("Empty shader caches"))}${g.settings ? `<button data-open="/me/#settings">${esc(T("Settings"))}</button>` : ""}</div></section>`;
 }

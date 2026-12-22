@@ -304,7 +304,16 @@ public static class Check
     static string CrashRoot(GameDef g) => g.CrashDir == null || g.Root.Length == 0 ? "" : Path.Combine(g.Root, g.CrashDir);
     // Windows' own files every crash passes through (they hand the error on; not the cause)
     static readonly HashSet<string> WindowsOwn = new() { "kernel32", "kernelbase", "ntdll", "user32", "win32u", "gdi32", "gdi32full", "ucrtbase", "msvcp140", "vcruntime140", "vcruntime140-1", "combase", "rpcrt4", "ws2-32", "sechost", "advapi32", "shell32", "ole32", "bcrypt", "crypt32" };
+    // (read again only when a crash folder is new or changed: the tray asks every 5 seconds, and this looks through the game's whole folder)
+    static readonly Dictionary<string, (string stamp, JsonArray list)> crashCache = new();
     public static JsonArray Crashes(GameDef g)
+    {
+        var root = CrashRoot(g); if (root.Length == 0 || !Directory.Exists(root)) return new JsonArray();
+        var dirs = new DirectoryInfo(root).GetDirectories(); var stamp = $"{dirs.Length}|{(dirs.Length > 0 ? dirs.Max(d => d.LastWriteTimeUtc.Ticks) : 0)}|{Install(g).dir}";
+        lock (crashCache) if (crashCache.TryGetValue(g.Id, out var c) && c.stamp == stamp) return (JsonArray)c.list.DeepClone();
+        var l = ReadCrashes(g); lock (crashCache) crashCache[g.Id] = (stamp, l); return (JsonArray)l.DeepClone();
+    }
+    static JsonArray ReadCrashes(GameDef g)
     {
         var a = new JsonArray(); var root = CrashRoot(g); if (root.Length == 0 || !Directory.Exists(root)) return a;
         // the game's own program files: every .exe and .dll in its folder (names compared with - for _, as the crash file writes them)

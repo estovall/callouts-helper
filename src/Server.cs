@@ -184,13 +184,16 @@ public static class Server
         }
 
         // "Check my game" and its fixes (Check.cs); each fix only when the player presses it on the page
-        if (q.Path.StartsWith("/v1/check") || q.Path == "/v1/pc" || q.Path == "/v1/events" || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
+        if (q.Path.StartsWith("/v1/check") || q.Path == "/v1/pc" || q.Path == "/v1/sessions" || q.Path == "/v1/mark" || q.Path == "/v1/events" || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
         {
             var cg = Games.Get(q.Query.GetValueOrDefault("game"));
             if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
             if (q.Path == "/v1/events" && q.Method == "GET") { long.TryParse(q.Query.GetValueOrDefault("since"), out var since); await Json(s, q, 200, new JsonObject { ["events"] = Auto.Events(since) }); return; }      // (0.7.0)
+            if (q.Path == "/v1/sessions" && q.Method == "GET") { await Json(s, q, 200, new JsonObject { ["sessions"] = Sessions.List(cg), ["mark"] = Sessions.Mark(cg), ["now"] = Sessions.Snapshot(cg) }); return; }      // (0.12.0: how each session went)
+            if (q.Path == "/v1/mark" && q.Method == "POST") { var ok = Sessions.SetMark(cg, q.Query.GetValueOrDefault("by") ?? "", q.Query.GetValueOrDefault("v") ?? ""); await (ok ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, 400, "Not a change this helper knows.", "bad")); return; }
             if (q.Path == "/v1/pc" && q.Method == "GET") { var (pdir, _) = Check.Install(cg); await Json(s, q, 200, Pc.Details(pdir)); return; }      // (0.6.1: for the settings page's Optimize, without a whole check)
-            if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); st["netlog"] = Net.LogOn(cg); st["capture"] = Net.State(); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/check" && q.Method == "GET") { var st = Check.StateOf(cg); st["asides"] = Check.Asides(cg); st["crashes"] = Check.Crashes(cg); st["netlog"] = Net.LogOn(cg); st["capture"] = Net.State(); st["wrongCard"] = Sessions.WrongCard(cg); await Json(s, q, 200, st); return; }
+            if (q.Path == "/v1/fix/gpu" && q.Method == "POST") { var (code, msg) = Sessions.PreferCard(cg); await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg }) : Err(s, q, code, msg, "gpu")); return; }
             if (q.Path == "/v1/fix/firewall" && q.Method == "POST")
             {
                 var (code, msg) = await Pc.FixFirewall(cg);

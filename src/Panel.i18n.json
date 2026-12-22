@@ -97,7 +97,16 @@
   "{n} files in its folder load into the game": "ملفات في مجلدها تُحمَّل داخل اللعبة: {n}",
   "{n} game files are missing or changed": "ملفات لعبة مفقودة أو معدّلة: {n}",
   "{n} h ago": "منذ {n} س",
-  "{n} min ago": "منذ {n} د"
+  "{n} min ago": "منذ {n} د",
+  "It runs on the slow graphics card": "اللعبة تعمل على البطاقة البطيئة",
+  "Your last session ran on {a}, not on your {b}.": "عملت جلستك الأخيرة على {a}، وليس على {b} لديك.",
+  "Last session, {n} min": "آخر جلسة، {n} د",
+  "Graphics card": "بطاقة الرسومات",
+  "Video memory": "ذاكرة الفيديو",
+  "Processor": "المعالج",
+  "{a} of {b} GB": "{a} من {b} غيغابايت",
+  "All sessions": "كل الجلسات",
+  "Done. Windows runs it on the fast card from its next start.": "تم. ستعمل على البطاقة السريعة بدءًا من التشغيل التالي."
  },
  "de": {
   "1 file in its folder loads into the game": "1 Datei im Ordner wird ins Spiel geladen",
@@ -197,7 +206,16 @@
   "{n} files in its folder load into the game": "{n} Dateien im Ordner werden ins Spiel geladen",
   "{n} game files are missing or changed": "{n} Spieldateien fehlen oder wurden verändert",
   "{n} h ago": "vor {n} Std.",
-  "{n} min ago": "vor {n} Min."
+  "{n} min ago": "vor {n} Min.",
+  "It runs on the slow graphics card": "Läuft auf der langsamen Grafikkarte",
+  "Your last session ran on {a}, not on your {b}.": "Deine letzte Sitzung lief auf {a}, nicht auf deiner {b}.",
+  "Last session, {n} min": "Letzte Sitzung, {n} Min.",
+  "Graphics card": "Grafikkarte",
+  "Video memory": "Videospeicher",
+  "Processor": "Prozessor",
+  "{a} of {b} GB": "{a} von {b} GB",
+  "All sessions": "Alle Sitzungen",
+  "Done. Windows runs it on the fast card from its next start.": "Fertig. Ab dem nächsten Start nutzt Windows dafür die schnelle Karte."
  },
  "es": {
   "1 file in its folder loads into the game": "1 archivo de su carpeta se carga en el juego",
@@ -297,7 +315,16 @@
   "{n} files in its folder load into the game": "{n} archivos de su carpeta se cargan en el juego",
   "{n} game files are missing or changed": "Faltan o han cambiado {n} archivos del juego",
   "{n} h ago": "hace {n} h",
-  "{n} min ago": "hace {n} min"
+  "{n} min ago": "hace {n} min",
+  "It runs on the slow graphics card": "Usa la tarjeta gráfica lenta",
+  "Your last session ran on {a}, not on your {b}.": "Tu última sesión usó {a}, no tu {b}.",
+  "Last session, {n} min": "Última sesión, {n} min",
+  "Graphics card": "Tarjeta gráfica",
+  "Video memory": "Memoria de vídeo",
+  "Processor": "Procesador",
+  "{a} of {b} GB": "{a} de {b} GB",
+  "All sessions": "Todas las sesiones",
+  "Done. Windows runs it on the fast card from its next start.": "Listo. Windows usará la tarjeta rápida desde el próximo inicio."
  },
  "fr": {
   "1 file in its folder loads into the game": "1 fichier de son dossier se charge dans le jeu",
@@ -397,7 +424,16 @@
   "{n} files in its folder load into the game": "{n} fichiers de son dossier se chargent dans le jeu",
   "{n} game files are missing or changed": "{n} fichiers du jeu sont manquants ou modifiés",
   "{n} h ago": "il y a {n} h",
-  "{n} min ago": "il y a {n} min"
+  "{n} min ago": "il y a {n} min",
+  "It runs on the slow graphics card": "Il tourne sur la carte graphique lente",
+  "Your last session ran on {a}, not on your {b}.": "Votre dernière session a tourné sur {a}, pas sur votre {b}.",
+  "Last session, {n} min": "Dernière session, {n} min",
+  "Graphics card": "Carte graphique",
+  "Video memory": "Mémoire vidéo",
+  "Processor": "Processeur",
+  "{a} of {b} GB": "{a} Go sur {b}",
+  "All sessions": "Toutes les sessions",
+  "Done. Windows runs it on the fast card from its next start.": "C'est fait. Windows utilisera la carte rapide dès le prochain lancement."
  },
  "it": {
   "1 file in its folder loads into the game": "1 file nella sua cartella viene caricato nel gioco",
@@ -497,7 +533,16 @@
   "{n} files in its folder load into the game": "{n} file nella sua cartella vengono caricati nel gioco",
   "{n} game files are missing or changed": "{n} file del gioco mancano o sono stati modificati",
   "{n} h ago": "{n} h fa",
-  "{n} min ago": "{n} min fa"
+  "{n} min ago": "{n} min fa",
+  "It runs on the slow graphics card": "Gira sulla scheda video lenta",
+  "Your last session ran on {a}, not on your {b}.": "L'ultima sessione è girata su {a}, non sulla tua {b}.",
+  "Last session, {n} min": "Ultima sessione, {n} min",
+  "Graphics card": "Scheda video",
+  "Video memory": "Memoria video",
+  "Processor": "Processore",
+  "{a} of {b} GB": "{a} di {b} GB",
+  "All sessions": "Tutte le sessioni",
+  "Done. Windows runs it on the fast card from its next start.": "Fatto. Windows userà la scheda veloce dal prossimo avvio."
  },
  "ja": {
   "1 file in its folder loads into the game": "フォルダーに、ゲームに読み込まれるファイルが 1 個あります",
@@ -597,7 +642,16 @@
   "{n} files in its folder load into the game": "フォルダーに、ゲームに読み込まれるファイルが {n} 個あります",
   "{n} game files are missing or changed": "ゲームファイルが {n} 個、見つからないか変更されています",
   "{n} h ago": "{n} 時間前",
-  "{n} min ago": "{n} 分前"
+  "{n} min ago": "{n} 分前",
+  "It runs on the slow graphics card": "遅いグラフィックカードで動いています",
+  "Your last session ran on {a}, not on your {b}.": "前回は {b} ではなく {a} で動いていました。",
+  "Last session, {n} min": "前回のセッション、{n} 分",
+  "Graphics card": "グラフィックカード",
+  "Video memory": "ビデオメモリ",
+  "Processor": "プロセッサー",
+  "{a} of {b} GB": "{a} / {b} GB",
+  "All sessions": "すべてのセッション",
+  "Done. Windows runs it on the fast card from its next start.": "完了。次回の起動から速いカードで動きます。"
  },
  "ko": {
   "1 file in its folder loads into the game": "폴더의 파일 1개가 게임에 로드돼요",
@@ -697,7 +751,16 @@
   "{n} files in its folder load into the game": "폴더의 파일 {n}개가 게임에 로드돼요",
   "{n} game files are missing or changed": "게임 파일 {n}개가 없거나 바뀌었어요",
   "{n} h ago": "{n}시간 전",
-  "{n} min ago": "{n}분 전"
+  "{n} min ago": "{n}분 전",
+  "It runs on the slow graphics card": "느린 그래픽 카드에서 실행 중이에요",
+  "Your last session ran on {a}, not on your {b}.": "지난 세션은 {b} 대신 {a}에서 실행됐어요.",
+  "Last session, {n} min": "지난 세션, {n}분",
+  "Graphics card": "그래픽 카드",
+  "Video memory": "비디오 메모리",
+  "Processor": "프로세서",
+  "{a} of {b} GB": "{b}GB 중 {a}GB",
+  "All sessions": "모든 세션",
+  "Done. Windows runs it on the fast card from its next start.": "완료. 다음 실행부터 빠른 카드로 실행돼요."
  },
  "nl": {
   "1 file in its folder loads into the game": "1 bestand in de map laadt in de game",
@@ -797,7 +860,16 @@
   "{n} files in its folder load into the game": "{n} bestanden in de map laden in de game",
   "{n} game files are missing or changed": "{n} gamebestanden ontbreken of zijn gewijzigd",
   "{n} h ago": "{n} u geleden",
-  "{n} min ago": "{n} min geleden"
+  "{n} min ago": "{n} min geleden",
+  "It runs on the slow graphics card": "Draait op de trage videokaart",
+  "Your last session ran on {a}, not on your {b}.": "Je laatste sessie draaide op {a}, niet op je {b}.",
+  "Last session, {n} min": "Laatste sessie, {n} min",
+  "Graphics card": "Videokaart",
+  "Video memory": "Videogeheugen",
+  "Processor": "Processor",
+  "{a} of {b} GB": "{a} van {b} GB",
+  "All sessions": "Alle sessies",
+  "Done. Windows runs it on the fast card from its next start.": "Klaar. Windows gebruikt vanaf de volgende start de snelle kaart."
  },
  "pl": {
   "1 file in its folder loads into the game": "1 plik w folderze ładuje się do gry",
@@ -897,7 +969,16 @@
   "{n} files in its folder load into the game": "Pliki w folderze, które ładują się do gry: {n}",
   "{n} game files are missing or changed": "Brakujące lub zmienione pliki gry: {n}",
   "{n} h ago": "{n} godz. temu",
-  "{n} min ago": "{n} min temu"
+  "{n} min ago": "{n} min temu",
+  "It runs on the slow graphics card": "Działa na wolnej karcie graficznej",
+  "Your last session ran on {a}, not on your {b}.": "Ostatnia sesja działała na {a}, a nie na {b}.",
+  "Last session, {n} min": "Ostatnia sesja, {n} min",
+  "Graphics card": "Karta graficzna",
+  "Video memory": "Pamięć wideo",
+  "Processor": "Procesor",
+  "{a} of {b} GB": "{a} z {b} GB",
+  "All sessions": "Wszystkie sesje",
+  "Done. Windows runs it on the fast card from its next start.": "Gotowe. Od następnego startu Windows użyje szybkiej karty."
  },
  "pt": {
   "1 file in its folder loads into the game": "1 arquivo na pasta é carregado no jogo",
@@ -997,7 +1078,16 @@
   "{n} files in its folder load into the game": "{n} arquivos na pasta são carregados no jogo",
   "{n} game files are missing or changed": "{n} arquivos do jogo estão faltando ou foram alterados",
   "{n} h ago": "há {n} h",
-  "{n} min ago": "há {n} min"
+  "{n} min ago": "há {n} min",
+  "It runs on the slow graphics card": "Está rodando na placa de vídeo lenta",
+  "Your last session ran on {a}, not on your {b}.": "Sua última sessão rodou em {a}, não na sua {b}.",
+  "Last session, {n} min": "Última sessão, {n} min",
+  "Graphics card": "Placa de vídeo",
+  "Video memory": "Memória de vídeo",
+  "Processor": "Processador",
+  "{a} of {b} GB": "{a} de {b} GB",
+  "All sessions": "Todas as sessões",
+  "Done. Windows runs it on the fast card from its next start.": "Pronto. O Windows vai usar a placa rápida a partir do próximo início."
  },
  "ru": {
   "1 file in its folder loads into the game": "1 файл в папке загружается в игру",
@@ -1097,7 +1187,16 @@
   "{n} files in its folder load into the game": "Файлов в папке, которые загружаются в игру: {n}",
   "{n} game files are missing or changed": "Файлов игры отсутствует или изменено: {n}",
   "{n} h ago": "{n} ч назад",
-  "{n} min ago": "{n} мин назад"
+  "{n} min ago": "{n} мин назад",
+  "It runs on the slow graphics card": "Игра идёт на медленной видеокарте",
+  "Your last session ran on {a}, not on your {b}.": "Последняя сессия шла на {a}, а не на вашей {b}.",
+  "Last session, {n} min": "Последняя сессия, {n} мин",
+  "Graphics card": "Видеокарта",
+  "Video memory": "Видеопамять",
+  "Processor": "Процессор",
+  "{a} of {b} GB": "{a} из {b} ГБ",
+  "All sessions": "Все сессии",
+  "Done. Windows runs it on the fast card from its next start.": "Готово. Со следующего запуска игра пойдёт на быстрой карте."
  },
  "tr": {
   "1 file in its folder loads into the game": "Klasöründeki 1 dosya oyuna yükleniyor",
@@ -1197,7 +1296,16 @@
   "{n} files in its folder load into the game": "Klasöründeki {n} dosya oyuna yükleniyor",
   "{n} game files are missing or changed": "{n} oyun dosyası eksik ya da değiştirilmiş",
   "{n} h ago": "{n} sa önce",
-  "{n} min ago": "{n} dk önce"
+  "{n} min ago": "{n} dk önce",
+  "It runs on the slow graphics card": "Oyun yavaş ekran kartında çalışıyor",
+  "Your last session ran on {a}, not on your {b}.": "Son oturumun {b} yerine {a} üzerinde çalıştı.",
+  "Last session, {n} min": "Son oturum, {n} dk",
+  "Graphics card": "Ekran kartı",
+  "Video memory": "Video belleği",
+  "Processor": "İşlemci",
+  "{a} of {b} GB": "{a} / {b} GB",
+  "All sessions": "Tüm oturumlar",
+  "Done. Windows runs it on the fast card from its next start.": "Tamam. Oyun bir sonraki açılıştan itibaren hızlı kartta çalışır."
  },
  "uk": {
   "1 file in its folder loads into the game": "1 файл у папці завантажується в гру",
@@ -1297,7 +1405,16 @@
   "{n} files in its folder load into the game": "Файлів у папці, які завантажуються в гру: {n}",
   "{n} game files are missing or changed": "Файлів гри бракує або змінено: {n}",
   "{n} h ago": "{n} год тому",
-  "{n} min ago": "{n} хв тому"
+  "{n} min ago": "{n} хв тому",
+  "It runs on the slow graphics card": "Гра йде на повільній відеокарті",
+  "Your last session ran on {a}, not on your {b}.": "Остання сесія йшла на {a}, а не на твоїй {b}.",
+  "Last session, {n} min": "Остання сесія, {n} хв",
+  "Graphics card": "Відеокарта",
+  "Video memory": "Відеопам'ять",
+  "Processor": "Процесор",
+  "{a} of {b} GB": "{a} з {b} ГБ",
+  "All sessions": "Усі сесії",
+  "Done. Windows runs it on the fast card from its next start.": "Готово. З наступного запуску гра піде на швидкій карті."
  },
  "zh": {
   "1 file in its folder loads into the game": "文件夹里有 1 个文件会加载进游戏",
@@ -1397,6 +1514,15 @@
   "{n} files in its folder load into the game": "文件夹里有 {n} 个文件会加载进游戏",
   "{n} game files are missing or changed": "有 {n} 个游戏文件缺失或被改动",
   "{n} h ago": "{n} 小时前",
-  "{n} min ago": "{n} 分钟前"
+  "{n} min ago": "{n} 分钟前",
+  "It runs on the slow graphics card": "正在用较慢的显卡运行",
+  "Your last session ran on {a}, not on your {b}.": "上次会话用的是 {a}，而不是你的 {b}。",
+  "Last session, {n} min": "上次会话，{n} 分钟",
+  "Graphics card": "显卡",
+  "Video memory": "显存",
+  "Processor": "处理器",
+  "{a} of {b} GB": "{a} / {b} GB",
+  "All sessions": "所有会话",
+  "Done. Windows runs it on the fast card from its next start.": "完成。下次启动起会用快的显卡运行。"
  }
 }

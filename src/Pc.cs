@@ -34,6 +34,8 @@ public static class Pc
                     }
                     catch { }
                 }
+            // CALLOUTS_HELPER_GPUS "name|GB;name|GB": other cards than this PC's (only when building and testing the helper)
+            if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_GPUS") is { Length: > 0 } tg) { gpus.Clear(); foreach (var x in tg.Split(';')) gpus.Add((JsonNode)new JsonObject { ["name"] = x.Split('|')[0], ["vramGB"] = double.Parse(x.Split('|')[1], System.Globalization.CultureInfo.InvariantCulture) }); }
             o["gpus"] = gpus;
         }
         catch { }
@@ -140,7 +142,7 @@ public static class Pc
         var a = new JsonArray(); var seen = new HashSet<string>();
         foreach (var (proc, name, kind) in Known)
         {
-            var ps = Process.GetProcessesByName(proc); var any = ps.Length > 0; foreach (var p in ps) p.Dispose();
+            var any = Procs.Of(proc).Count > 0;
             if (any && seen.Add(name)) a.Add((JsonNode)new JsonObject { ["name"] = name, ["kind"] = kind });
         }
         try

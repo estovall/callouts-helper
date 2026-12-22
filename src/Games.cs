@@ -5,6 +5,8 @@ namespace CalloutsHelper;
 //
 // Kinds: "gvas" is an Unreal Engine save (starts with the bytes "GVAS"); "ini" is a text settings file.
 public sealed record FileDef(string Name, string Kind, int MaxBytes, string[] Paths);
+// The graphics settings a session's summary names (Sessions.cs): lines of GameUserSettings.ini, names in the settings save, lines of Engine.ini
+public sealed record SnapDef(string[] Gus, string[] Sav, string[] Engine);
 public sealed record GameDef(string Id, string Name, uint SteamApp, string[] Processes, string Root, FileDef[] Files)
 {
     // What "Check my game" needs to know of a game (0.8.0, owner, 21 December 2026: "build it with the ability to scale to other
@@ -14,6 +16,7 @@ public sealed record GameDef(string Id, string Name, uint SteamApp, string[] Pro
     public string? LogFile { get; init; }                                 // its log, in Root (Unreal: Logs\<name>.log)
     public string? CrashDir { get; init; }                                // its crash folders, in Root (Unreal: Crashes)
     public string[] Errors { get; init; } = Array.Empty<string>();
+    public SnapDef? Snap { get; init; }                                   // the settings read after a session (0.12.0)
     public string[] Ignore { get; init; } = Array.Empty<string>();        // what the player keeps in its folder, never "extra" (patterns on the path, / between folders)
     // found on this PC: its own folder of saves, or its install through Steam (cached for a minute: the tray asks every 5 seconds)
     DateTime foundAt; bool foundWas;
@@ -36,12 +39,7 @@ public sealed record GameDef(string Id, string Name, uint SteamApp, string[] Pro
 
     public bool Running()
     {
-        foreach (var n in Processes)
-        {
-            var ps = System.Diagnostics.Process.GetProcessesByName(n);
-            var any = ps.Length > 0; foreach (var p in ps) p.Dispose();
-            if (any) return true;
-        }
+        foreach (var n in Processes) if (Procs.Of(n).Count > 0) return true;
         return false;
     }
 }
@@ -66,6 +64,10 @@ public static class Games
         {
             Exes = new[] { @"Bodycam\Binaries\Win64\Bodycam-Win64-Shipping.exe", "Bodycam.exe" }, AntiCheat = "eac", LogFile = @"Logs\Bodycam.log", CrashDir = "Crashes",
             Errors = new[] { "eac", "unreal", "gpu" },
+            Snap = new(
+                new[] { "sg.ShadowQuality", "sg.GlobalIlluminationQuality", "sg.ReflectionQuality", "sg.EffectsQuality", "sg.ViewDistanceQuality", "sg.ShadingQuality", "sg.FoliageQuality", "sg.PostProcessQuality", "sg.AntiAliasingQuality", "sg.TextureQuality", "FrameRateLimit", "FullscreenMode", "ResolutionSizeX", "ResolutionSizeY" },
+                new[] { "Upscaling Method", "Upscaling Quality", "AA Method", "Frame Generation Method", "FG Method", "DLSS Frames", "VSync", "Resolution Scale", "Magnified Optics Quality", "Motion Blur Quality", "Virtual Shadow Maps" },
+                new[] { "r.Lumen.HardwareRayTracing", "r.Shadow.Virtual.ResolutionLodBiasLocalMoving", "r.VolumetricFog.GridPixelSize", "r.VolumetricFog.GridSizeZ", "r.Streaming.PoolSize", "r.FidelityFX.FI.OverrideSwapChainDX12", "r.AllowOcclusionQueries", "r.HZBOcclusion", "r.Shadow.Virtual.UseHZB", "r.Shadow.Virtual.NonNanite.UseHZB", "r.ContactShadows" }),
         },
         // Counter-Strike 2 (Valve's Source 2, VAC): the folder check, Windows Firewall, the programs beside it and the PC; its settings and
         // logs come later. No files of its own for the site yet.

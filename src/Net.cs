@@ -189,7 +189,7 @@ try {{
         }).ToArray();
         return new JsonObject { ["from"] = from.ToString("o"), ["to"] = DateTime.UtcNow.ToString("o"), ["packets"] = packets, ["flows"] = new JsonArray(list) };
     }
-    sealed class Flow { public string Proto = "", Addr = ""; public int Port; public long Out, In, First, Last, LastIn, Gap, WaitFrom; }
+    sealed class Flow { public string Proto = "", Addr = ""; public int Port; public long Out, In, First, Last, LastIn, LastOut, Gap, WaitFrom; }
     static void Packet(byte[] b, int p, int n, int linkType, long ms, HashSet<string> mine, Dictionary<string, Flow> flows, Dictionary<string, long> seen, ref long packets)
     {
         if (linkType == 1) { if (n < 14) return; var et = (b[p + 12] << 8) | b[p + 13]; p += 14; n -= 14; if (et == 0x8100 && n >= 4) { et = (b[p + 2] << 8) | b[p + 3]; p += 4; n -= 4; } if (et != 0x0800 && et != 0x86DD) return; }
@@ -209,7 +209,7 @@ try {{
         var key = $"{proto}|{(outgoing ? d : s)}|{(outgoing ? dp : sp)}";
         if (!flows.TryGetValue(key, out var f)) flows[key] = f = new Flow { Proto = proto == 17 ? "UDP" : "TCP", Addr = outgoing ? d : s, Port = outgoing ? dp : sp, First = ms };
         f.Last = ms;
-        if (outgoing) { f.Out++; if (f.WaitFrom == 0) f.WaitFrom = ms; else f.Gap = Math.Max(f.Gap, ms - f.WaitFrom); }
+        if (outgoing) { f.Out++; if (f.WaitFrom == 0 || ms - f.LastOut > 5000) f.WaitFrom = ms; else f.Gap = Math.Max(f.Gap, ms - f.WaitFrom); f.LastOut = ms; }      // (only while it keeps sending: a pause of its own is not a wait)
         else { f.In++; f.LastIn = ms; f.WaitFrom = 0; }
     }
 }

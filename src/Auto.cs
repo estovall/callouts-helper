@@ -112,10 +112,14 @@ public static class Auto
             }
             // (after a join, every session is reported, the good ones too: that is what tells one host's problem from the game's)
             var join = JoinOf(g);
-            if (crashed || known.Count > 0 || join != null) Send(g, Check.StateOf(g), log, join, new JsonObject { ["ok"] = !crashed && known.Count == 0, ["crashed"] = crashed, ["known"] = new JsonArray(known.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
+            // (0.12.0: and every session that was measured, so settings can be compared by graphics card: crashes need the good sessions beside them)
+            var ses = Sessions.Finish(g, crashed, known);
+            if (crashed || known.Count > 0 || join != null || ses != null) Send(g, Check.StateOf(g), log, join, ses ?? new JsonObject { ["ok"] = !crashed && known.Count == 0, ["crashed"] = crashed, ["known"] = new JsonArray(known.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
         }
         catch (Exception e) { Log.Write("after session: " + e.Message); }
     }
+
+    static JsonObject PcOf(JsonObject pc) => new() { ["gpus"] = pc["gpus"]?.DeepClone(), ["cpu"] = pc["cpu"]?.DeepClone(), ["threads"] = pc["threads"]?.DeepClone(), ["ramGB"] = pc["ramGB"]?.DeepClone(), ["windows"] = pc["windows"]?.DeepClone(), ["gpuScheduling"] = pc["gpuScheduling"]?.DeepClone(), ["ssd"] = pc["drive"]?["ssd"]?.DeepClone(), ["freeGB"] = pc["drive"]?["freeGB"]?.DeepClone() };
 
     // the report (the same fields as the site's, server.mjs diag), unless the player turned reports off
     static readonly Regex NotGame = new(@"^_CommonRedist/|^[^/]+/Saved/|(^|/)steam_autocloud\.vdf$", RegexOptions.IgnoreCase);
@@ -127,7 +131,7 @@ public static class Auto
             var crashes = new JsonArray();
             foreach (var c in Check.Crashes(g))
                 crashes.Add((JsonNode)new JsonObject { ["at"] = c!["at"]?.DeepClone(), ["error"] = c["error"]?.DeepClone(), ["modules"] = new JsonArray(((c["modules"] as JsonArray) ?? new()).Where(m => m?["windows"]?.GetValue<bool>() != true).Select(m => (JsonNode?)JsonValue.Create(m!["name"]!.GetValue<string>())).ToArray()), ["known"] = new JsonArray(KnownIn(c["error"]?.GetValue<string>() ?? "").Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
-            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session };
+            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session?.DeepClone() };
             if (st["result"] is JsonObject r && r["error"] == null && r["found"]?.GetValue<bool>() != false)
             {
                 rep["build"] = r["build"]?.DeepClone();
@@ -135,10 +139,11 @@ public static class Auto
                 rep["check"] = r["list"]?.GetValue<string>() == "ok"
                     ? new JsonObject { ["list"] = "ok", ["files"] = r["files"]?.DeepClone(), ["full"] = r["full"]?.DeepClone(), ["extra"] = paths("extra", true), ["missing"] = paths("missing", false), ["wrong"] = paths("wrong", false), ["eac"] = r["eac"]?.DeepClone() }
                     : new JsonObject { ["list"] = r["list"]?.DeepClone(), ["eac"] = r["eac"]?.DeepClone() };
-                if (r["pc"] is JsonObject pc) rep["pc"] = new JsonObject { ["gpus"] = pc["gpus"]?.DeepClone(), ["cpu"] = pc["cpu"]?.DeepClone(), ["threads"] = pc["threads"]?.DeepClone(), ["ramGB"] = pc["ramGB"]?.DeepClone(), ["windows"] = pc["windows"]?.DeepClone(), ["gpuScheduling"] = pc["gpuScheduling"]?.DeepClone(), ["ssd"] = pc["drive"]?["ssd"]?.DeepClone(), ["freeGB"] = pc["drive"]?["freeGB"]?.DeepClone() };
+                if (r["pc"] is JsonObject pc) rep["pc"] = PcOf(pc);
                 if (r["firewall"] is JsonObject fw && fw["read"]?.GetValue<bool>() == true) rep["firewall"] = new JsonObject { ["allow"] = fw["allow"]?.DeepClone(), ["block"] = fw["block"]?.DeepClone() };
                 if (r["beside"] is JsonArray bs) rep["beside"] = new JsonArray(bs.Select(b => (JsonNode?)JsonValue.Create(b!["name"]!.GetValue<string>())).ToArray());
             }
+            else if (session != null) { var (pd, pb) = Check.Install(g); if (pb > 0) rep["build"] = pb; rep["pc"] = PcOf(Pc.Details(pd)); }      // (not checked yet since the helper started)
             if (log != null) { var lines = log.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => Known.Any(x => x.re.IsMatch(l))).TakeLast(60); rep["log"] = new JsonObject { ["known"] = new JsonArray(KnownIn(log).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()), ["lines"] = new JsonArray(lines.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }; }
             _ = http.PostAsync(ReportUrl, new StringContent(rep.ToJsonString(), Encoding.UTF8, "application/json")).ContinueWith(t => { if (t.IsFaulted) Log.Write("report: " + t.Exception?.GetBaseException().Message); else Log.Write($"report sent ({(int)t.Result.StatusCode})"); });
         }

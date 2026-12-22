@@ -49,7 +49,7 @@ public static class Store
     {
         foreach (var g in Games.All)
         {
-            running[g.Id] = g.Running();
+            running[g.Id] = g.Running(); if (running[g.Id]) Sessions.Begin(g);
             foreach (var f in g.Files) TryKeep(g, f, "found");
             if (!Directory.Exists(g.Root)) continue;
             var w = new FileSystemWatcher(g.Root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime };
@@ -86,7 +86,7 @@ public static class Store
             {
                 var now = g.Running(); bool was;
                 lock (Gate) { was = running.TryGetValue(g.Id, out var r) && r; running[g.Id] = now; }
-                if (now != was) { Bump(); if (!now) { closedAt[g.Id] = DateTime.UtcNow; var cg = g; _ = Task.Delay(6000).ContinueWith(_ => Check.CrashWatch(cg)); } }
+                if (now != was) { Bump(); if (now) Sessions.Begin(g); else Sessions.End(g); if (!now) { closedAt[g.Id] = DateTime.UtcNow; var cg = g; _ = Task.Delay(6000).ContinueWith(_ => Check.CrashWatch(cg)); } }
                 if (!now && closedAt.TryGetValue(g.Id, out var at) && DateTime.UtcNow - at > TimeSpan.FromSeconds(4)) { closedAt.Remove(g.Id); ApplyPending(g); }
                 else if (!now && !closedAt.ContainsKey(g.Id) && tickN % 30 == 0) ApplyPending(g);     // (pending from before a restart)
             }
