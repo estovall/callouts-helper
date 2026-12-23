@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CalloutsHelper</AssemblyName>
     <RootNamespace>CalloutsHelper</RootNamespace>
-    <Version>0.14.0</Version>
+    <Version>0.15.0</Version>
     <Product>Callouts Helper</Product>
     <Company>callouts.io</Company>
     <Description>Callouts Helper</Description>

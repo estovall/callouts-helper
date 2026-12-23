@@ -184,12 +184,14 @@ public static class Server
         }
 
         // "Check my game" and its fixes (Check.cs); each fix only when the player presses it on the page
-        if (q.Path.StartsWith("/v1/check") || q.Path == "/v1/pc" || q.Path == "/v1/sessions" || q.Path == "/v1/fps" || q.Path == "/v1/mark" || q.Path == "/v1/events" || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
+        if (q.Path.StartsWith("/v1/check") || q.Path == "/v1/pc" || q.Path == "/v1/sessions" || q.Path == "/v1/live" || q.Path == "/v1/net" || q.Path == "/v1/fps" || q.Path == "/v1/mark" || q.Path == "/v1/events" || q.Path.StartsWith("/v1/fix/") || q.Path.StartsWith("/v1/aside") || q.Path == "/v1/gamelog" || q.Path.StartsWith("/v1/crash") || q.Path.StartsWith("/v1/capture"))
         {
             var cg = Games.Get(q.Query.GetValueOrDefault("game"));
             if (cg == null) { await Err(s, q, 404, "Callouts Helper does not know that game.", "unknown"); return; }
             if (q.Path == "/v1/events" && q.Method == "GET") { long.TryParse(q.Query.GetValueOrDefault("since"), out var since); await Json(s, q, 200, new JsonObject { ["events"] = Auto.Events(since) }); return; }      // (0.7.0)
-            if (q.Path == "/v1/sessions" && q.Method == "GET") { await Json(s, q, 200, new JsonObject { ["sessions"] = Sessions.List(cg), ["mark"] = Sessions.Mark(cg), ["now"] = Sessions.Snapshot(cg), ["fps"] = Frames.State() }); return; }      // (0.12.0: how each session went)
+            if (q.Path == "/v1/sessions" && q.Method == "GET") { await Json(s, q, 200, new JsonObject { ["sessions"] = Sessions.List(cg), ["mark"] = Sessions.Mark(cg), ["now"] = Sessions.Snapshot(cg), ["fps"] = Frames.State(), ["net"] = Link.On }); return; }      // (0.12.0: how each session went)
+            if (q.Path == "/v1/live" && q.Method == "GET") { await Json(s, q, 200, Sessions.Live(cg)); return; }      // (0.15.0: this moment's numbers)
+            if (q.Path == "/v1/net" && q.Method == "POST") { Link.Set(q.Query.GetValueOrDefault("on") == "1"); await Json(s, q, 200, new JsonObject { ["done"] = true, ["net"] = Link.On }); return; }      // (0.15.0: the connection view, on or off)
             if (q.Path == "/v1/fps" && q.Method == "GET") { await Json(s, q, 200, Frames.State()); return; }      // (0.13.0: real frame rates, on or off; only when the player presses it)
             if (q.Path == "/v1/fps" && q.Method == "POST") { var (code, msg) = await Frames.Set(q.Query.GetValueOrDefault("on") == "1"); await (code == 200 ? Json(s, q, 200, new JsonObject { ["done"] = true, ["say"] = msg, ["fps"] = Frames.State() }) : Err(s, q, code, msg, "fps")); return; }
             if (q.Path == "/v1/mark" && q.Method == "POST") { var ok = Sessions.SetMark(cg, q.Query.GetValueOrDefault("by") ?? "", q.Query.GetValueOrDefault("v") ?? ""); await (ok ? Json(s, q, 200, new JsonObject { ["done"] = true }) : Err(s, q, 400, "Not a change this helper knows.", "bad")); return; }

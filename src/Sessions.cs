@@ -16,13 +16,20 @@ namespace CalloutsHelper;
 // Frame rates too, when the player turned them on (Frames.cs): Windows gives those only to administrators and one group of users.
 // The last 60 sessions of a game are kept in this helper's own folder (sessions.json). With reports on, a session's summary goes
 // to callouts.io (Auto.Send), so settings can be compared by graphics card.
+//
+// Version 0.15.0 (owner, 22 December 2026: "cant see his fps during the game or network overview or anything", "we need to send that
+// data immediately after the game ends btw not whenever they close their game"): the numbers of this moment and one row a minute can be
+// asked for while the game runs (Live), the report goes out every five minutes during play as well (the same session, so callouts.io
+// keeps one of it), and the player's connection is watched beside the frame rate (Link.cs). The rows stay on the PC: with them the
+// player's own page can show each match by itself, once callouts.io knows from when to when it ran.
 public static class Sessions
 {
     // CALLOUTS_HELPER_PERF_ANY: count samples also while the game is not in front, every second (only when building and testing the helper)
     static readonly bool Any = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PERF_ANY") is { Length: > 0 };
     static readonly string FilePath = Path.Combine(App.DataDir, "sessions.json");
     static readonly object Gate = new();
-    sealed class Run { public DateTime From = DateTime.UtcNow; public Meter? Meter; public System.Threading.Timer? Timer; public int Busy; }
+    sealed class Run { public readonly string Sid = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant(); public DateTime From = DateTime.UtcNow, Sent = DateTime.UtcNow; public Meter? Meter; public Link.Meter? Link; public JsonObject? Now; public readonly JsonArray Track = new(); public System.Threading.Timer? Timer; public int Busy; }
+    static readonly TimeSpan Every = TimeSpan.FromMinutes(Any ? .25 : 5);
     static readonly Dictionary<string, Run> runs = new();
 
     public static void Begin(GameDef g)
@@ -33,12 +40,38 @@ public static class Sessions
         r.Timer = new System.Threading.Timer(_ =>
         {
             if (Interlocked.Exchange(ref r.Busy, 1) == 1) return;
-            try { r.Meter ??= new Meter(g); r.Meter.Sample(Any); }
+            try
+            {
+                r.Meter ??= new Meter(g); r.Link ??= Link.Meter.Open(); if (!Link.On && r.Link != null) { r.Link.Dispose(); r.Link = null; }
+                r.Meter.Sample(Any); var net = r.Link?.Cut();
+                var now = r.Meter.Now(net); var row = r.Meter.Minute(r.From, net, Any); lock (Gate) { r.Now = now; if (row != null && r.Track.Count < 720) r.Track.Add((JsonNode)row); }
+                if (DateTime.UtcNow - r.Sent >= Every) { r.Sent = DateTime.UtcNow; if (Measured(g, r) is { } o && o["perf"] != null) { o["ok"] = true; o["crashed"] = false; o["known"] = new JsonArray(); o["live"] = true; Auto.SoFar(g, o); } }
+            }
             catch (Exception e) { Log.Write("session: " + e.Message); r.Timer?.Dispose(); }
             finally { Interlocked.Exchange(ref r.Busy, 0); }
         }, null, every, every);
     }
-    static void Stop(Run r) { r.Timer?.Dispose(); for (var i = 0; i < 40 && Volatile.Read(ref r.Busy) == 1; i++) Thread.Sleep(50); r.Meter?.Dispose(); }
+    static void Stop(Run r) { r.Timer?.Dispose(); for (var i = 0; i < 40 && Volatile.Read(ref r.Busy) == 1; i++) Thread.Sleep(50); r.Meter?.Dispose(); r.Link?.Dispose(); }
+
+    // a session as it stands: how long, the load and frame rates, the connection, the settings
+    static JsonObject Measured(GameDef g, Run r)
+    {
+        var o = new JsonObject { ["at"] = r.From.ToString("o"), ["sid"] = r.Sid, ["mins"] = Math.Round((DateTime.UtcNow - r.From).TotalMinutes, 1) };
+        try { if (r.Meter?.Summary() is { } p) o["perf"] = p; if (r.Link?.Summary(Any) is { } l) o["net"] = l; } catch (Exception e) { Log.Write("session: " + e.Message); }
+        var set = Snapshot(g); if (set != null) o["set"] = set;
+        if (Mark(g) is { } m && DateTime.TryParse(m["at"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var mt) && mt < r.From) o["opt"] = m;
+        return o;
+    }
+
+    // the game that runs now: this moment's numbers and a row a minute [minute, fps, slowest 1%, card %, processor %, video memory GB, ping ms, lost %]
+    public static JsonObject Live(GameDef g)
+    {
+        lock (Gate)
+        {
+            if (!runs.TryGetValue(g.Id, out var r)) return new JsonObject { ["running"] = false };
+            return new JsonObject { ["running"] = true, ["from"] = r.From.ToString("o"), ["sid"] = r.Sid, ["now"] = r.Now?.DeepClone(), ["track"] = r.Track.DeepClone(), ["fps"] = Frames.State(), ["net"] = Link.On };
+        }
+    }
 
     // the game closed: measuring stops now; the rest (its files, the crash) is read a few seconds later, in Finish
     static readonly Dictionary<string, JsonObject> ended = new();
@@ -46,12 +79,10 @@ public static class Sessions
     {
         Run? r; lock (Gate) { if (!runs.Remove(g.Id, out r)) return; }
         r.Timer?.Dispose();
-        var o = new JsonObject { ["at"] = r.From.ToString("o"), ["mins"] = Math.Round((DateTime.UtcNow - r.From).TotalMinutes, 1) };
-        try { if (r.Meter?.Summary() is { } p) o["perf"] = p; } catch (Exception e) { Log.Write("session: " + e.Message); }
+        for (var i = 0; i < 40 && Volatile.Read(ref r.Busy) == 1; i++) Thread.Sleep(50);      // (a look still being taken)
+        // (the settings as they were in this session: read now, before a change waiting for the game to close goes in, Store.ApplyPending, 4 seconds on)
+        var o = Measured(g, r); if (r.Track.Count > 0) o["track"] = r.Track.DeepClone();
         Stop(r);
-        // the settings as they were in this session: read now, before a change waiting for the game to close goes in (Store.ApplyPending, 4 seconds on)
-        var set = Snapshot(g); if (set != null) o["set"] = set;
-        if (Mark(g) is { } m && DateTime.TryParse(m["at"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var mt) && mt < r.From) o["opt"] = m;
         lock (Gate) ended[g.Id] = o;
     }
 
@@ -65,6 +96,7 @@ public static class Sessions
         {
             var all = Load(); var list = all[g.Id] as JsonArray ?? new JsonArray(); if (list.Parent == null) all[g.Id] = list;
             list.Add((JsonNode)o.DeepClone()); while (list.Count > 60) list.RemoveAt(0);
+            for (var i = 0; i < list.Count - 15; i++) (list[i] as JsonObject)?.Remove("track");      // (the rows of the last 15 are enough)
             try { var tmp = FilePath + ".new"; File.WriteAllText(tmp, all.ToJsonString()); File.Move(tmp, FilePath, true); } catch (Exception e) { Log.Write("sessions: " + e.Message); }
         }
         Store.Changed();
@@ -170,6 +202,7 @@ public static class Sessions
         }
         public void Sample(bool any)
         {
+            ahead = false; nFps = nLow = nGpu = nCpu = nMem = null;
             if (PdhCollectQueryData(q) != 0) return; seen++;
             var pids = new HashSet<string>(); foreach (var n in g.Processes) foreach (var p in Procs.Of(n)) pids.Add(p.ToString());
             if (pids.Count == 0) return;
@@ -177,7 +210,7 @@ public static class Sessions
             // the pictures since the last look, when the game was in front both times
             if (inFront && fm?.Pid != (int)front) { fm?.Dispose(); fm = Frames.Meter.Open((int)front); wasFront = false; }
             if (fm != null) { var f = fm.Cut(); if (inFront && wasFront) Pictures(f); }
-            wasFront = inFront; if (!inFront) return;
+            wasFront = inFront; if (!inFront) return; ahead = true;
             // the busiest 3D engine the game draws on: how busy it is in all, and with the game alone
             var all = new Dictionary<string, double>(); var own = new Dictionary<string, double>();
             foreach (var (name, v) in Read(cGpu))
@@ -189,11 +222,11 @@ public static class Sessions
             {
                 var top = own.OrderByDescending(x => x.Value).First(); var l = top.Key.Split('|')[0];
                 if (l != luid && (top.Value > 5 || luid.Length == 0)) { luid = l; card = Card.Of(l); }
-                gpu.Add(Math.Min(100, all[top.Key])); game.Add(Math.Min(100, top.Value));
+                nGpu = Math.Min(100, all[top.Key]); gpu.Add(nGpu.Value); game.Add(Math.Min(100, top.Value));
             }
-            if (luid.Length > 0) foreach (var (name, v) in Read(cMem)) if (string.Equals(name, luid, StringComparison.OrdinalIgnoreCase)) mem.Add(v / 1073741824.0);
+            if (luid.Length > 0) foreach (var (name, v) in Read(cMem)) if (string.Equals(name, luid, StringComparison.OrdinalIgnoreCase)) { nMem = v / 1073741824.0; mem.Add(nMem.Value); }
             double tot = -1, max = -1; foreach (var (name, v) in Read(cCpu)) { if (name == "_Total") tot = v; else if (!name.EndsWith("_Total")) max = Math.Max(max, v); }
-            if (tot >= 0) cpu.Add(tot); if (max >= 0) core.Add(max);
+            if (tot >= 0) { cpu.Add(tot); nCpu = tot; } if (max >= 0) core.Add(max);
             var ms = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() }; if (GlobalMemoryStatusEx(ref ms)) ramMin = Math.Min(ramMin, ms.ullAvailPhys / 1073741824.0);
         }
         // One look's pictures (5 seconds): how many a second, and the rate the slowest 1 in 100 came at. Under 5 a second is loading, not playing.
@@ -201,8 +234,33 @@ public static class Sessions
         void Pictures(List<float> ms)
         {
             double sum = 0; foreach (var x in ms) sum += x; if (ms.Count < 10 || sum <= 0 || ms.Count / sum * 1000 < 5) return;
-            ms.Sort(); var mid = ms[ms.Count / 2]; fps.Add(ms.Count / sum * 1000); low.Add(1000 / ms[(int)Math.Min(ms.Count - 1, Math.Floor(ms.Count * .99))]);
+            ms.Sort(); var mid = ms[ms.Count / 2]; fps.Add(ms.Count / sum * 1000); low.Add(1000 / ms[(int)Math.Min(ms.Count - 1, Math.Floor(ms.Count * .99))]); nFps = fps[^1]; nLow = low[^1];
             foreach (var x in ms) if (x > 100 && x > mid * 4) hitch++; shown += ms.Count; shownMs += sum;
+        }
+        // this moment, for the live view: the last look's numbers
+        bool ahead; double? nFps, nLow, nGpu, nCpu, nMem;
+        public JsonObject Now((double? ms, double? lost, double? router, double? down, double? up)? net)
+        {
+            JsonNode? n(double? v, int d = 0) => v == null ? null : JsonValue.Create(Math.Round(v.Value, d));
+            return new JsonObject { ["at"] = DateTime.UtcNow.ToString("o"), ["front"] = ahead, ["fps"] = n(nFps), ["low"] = n(nLow), ["gpu"] = n(nGpu), ["cpu"] = n(nCpu), ["vram"] = n(nMem, 1), ["vramGB"] = card == null || card.GB < 2 ? null : n(card.GB, 1), ["card"] = card?.Name,
+                ["ms"] = n(net?.ms, 0), ["lost"] = n(net?.lost, 1), ["router"] = n(net?.router, 1), ["down"] = n(net?.down, 1), ["up"] = n(net?.up, 1) };
+        }
+        // a row a minute, of the looks with the game in front
+        long minute = -1; readonly List<double?[]> looks = new();
+        public JsonArray? Minute(DateTime from, (double? ms, double? lost, double? router, double? down, double? up)? net, bool any)
+        {
+            var m = (long)((DateTime.UtcNow - from).TotalMinutes * (any ? 12 : 1)); JsonArray? row = null; if (minute < 0) minute = m;
+            if (m != minute)
+            {
+                if (looks.Count > 0)
+                {
+                    JsonNode? mid(int i, int d = 0) { var l = looks.Where(x => x[i] != null).Select(x => x[i]!.Value).ToList(); return l.Count == 0 ? null : JsonValue.Create(Math.Round(i == 6 ? l.Average() : At(l, .5), d)); }
+                    row = new JsonArray(JsonValue.Create(any ? Math.Round(minute / 12.0, 2) : minute), mid(0), mid(1), mid(2), mid(3), mid(4, 1), mid(5), mid(6, 1));
+                }
+                looks.Clear(); minute = m;
+            }
+            if (ahead) looks.Add(new[] { nFps, nLow, nGpu, nCpu, nMem, net?.ms, net?.lost });
+            return row;
         }
         static double At(List<double> l, double p) { var s = l.OrderBy(x => x).ToList(); return s[(int)Math.Min(s.Count - 1, Math.Floor(p * s.Count))]; }
         public JsonObject? Summary()

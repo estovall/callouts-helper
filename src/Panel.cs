@@ -152,8 +152,8 @@ public static class Panel
                 o["fwBlock"] = r["firewall"]?["block"]?.GetValue<int>() ?? 0;
                 o["beside"] = new JsonArray(((r["beside"] as JsonArray) ?? new()).Where(b => b?["kind"]?.GetValue<string>() is "refused" or "vpn").Select(b => b!.DeepClone()).ToArray());
             }
-            o["wrongCard"] = Sessions.WrongCard(g);
-            if (Sessions.Last(g) is { } ls) o["last"] = new JsonObject { ["at"] = ls["at"]?.DeepClone(), ["mins"] = ls["mins"]?.DeepClone(), ["crashed"] = ls["crashed"]?.DeepClone(), ["perf"] = ls["perf"]?.DeepClone() };      // (0.12.0: how the last session ran)
+            o["wrongCard"] = Sessions.WrongCard(g); if (Store.IsRunning(g)) o["live"] = Sessions.Live(g);
+            if (Sessions.Last(g) is { } ls) o["last"] = new JsonObject { ["at"] = ls["at"]?.DeepClone(), ["mins"] = ls["mins"]?.DeepClone(), ["crashed"] = ls["crashed"]?.DeepClone(), ["perf"] = ls["perf"]?.DeepClone(), ["net"] = ls["net"]?.DeepClone() };      // (0.12.0: how the last session ran)
             if (Sessions.Mark(g) is { } mk) { o["mark"] = mk["at"]?.DeepClone(); o["ran"] = new JsonArray(Sessions.List(g).Select(x => (JsonNode?)new JsonObject { ["at"] = x!["at"]?.DeepClone(), ["mins"] = x["mins"]?.DeepClone(), ["crashed"] = x["crashed"]?.DeepClone(), ["known"] = x["known"]?.DeepClone(), ["perf"] = x["perf"] != null, ["fps"] = x["perf"]?["fps"]?.DeepClone() }).ToArray()); }      // (0.14.0: did the change callouts.io put in help? The panel says it: Panel.html, verdict)
             var crash = Check.Crashes(g).FirstOrDefault(); if (crash != null) o["crash"] = new JsonObject { ["at"] = crash["at"]?.DeepClone(), ["error"] = crash["error"]?.DeepClone(), ["known"] = new JsonArray(Auto.KnownIn(crash["error"]?.GetValue<string>() ?? "", g).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
             games.Add((JsonNode)o);
@@ -161,7 +161,7 @@ public static class Panel
         var o2 = new JsonObject
         {
             ["version"] = App.Version, ["connected"] = DateTime.UtcNow - Server.LastSeen < TimeSpan.FromMinutes(2), ["games"] = games, ["events"] = Auto.Events(0),
-            ["fps"] = Frames.State(), ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
+            ["fps"] = Frames.State(), ["fpsAsked"] = Settings.Str("fpsAsked") == "1", ["watchNet"] = Link.On, ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
             ["welcome"] = Settings.Str("welcomed") != "1", ["updated"] = Settings.Str("seenVersion") is { Length: > 0 } sv && sv != App.Version ? App.Version : null,
             ["lang"] = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_LANG") is { Length: > 0 } tl ? tl : System.Globalization.CultureInfo.CurrentUICulture.Name,      // (the env value: testing only)
         };
@@ -215,13 +215,14 @@ public static class Panel
                 {
                     var k = m["key"]?.GetValue<string>(); var v = m["on"]?.GetValue<bool>() == true;
                     if (k == "fps") { var (c, s) = await Frames.Set(v); Notice(s, c != 200); break; }
-                    if (k == "sendReports") Settings.SendReports = v; else if (k == "autoUpdate") Settings.AutoUpdate = v;
+                    if (k == "watchNet") Link.Set(v); else if (k == "sendReports") Settings.SendReports = v; else if (k == "autoUpdate") Settings.AutoUpdate = v;
                     else if (k == "startWithWindows") { Settings.StartWithWindows = v; Install.SetStartWithWindows(v); }
                     break;
                 }
             case "update": _ = Task.Run(() => Updater.Check(true)); break;
             case "answer": { var id = m["id"]?.GetValue<long>() ?? 0; TaskCompletionSource<bool>? t = null; lock (Gate) if (asks.TryGetValue(id, out var q)) t = q.tcs; t?.TrySetResult(m["yes"]?.GetValue<bool>() == true); break; }
             case "dismiss": { var id = m["id"]?.GetValue<long>() ?? 0; lock (Gate) notices.RemoveAll(n => n["id"]!.GetValue<long>() == id); break; }
+            case "fpslater": Settings.SetStr("fpsAsked", "1"); break;
             case "welcomed": Settings.SetStr("welcomed", "1"); break;
             case "seen": Settings.SetStr("seenVersion", App.Version); break;
             case "hide": Hide(); return;

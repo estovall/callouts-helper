@@ -122,19 +122,22 @@ public static class Auto
         catch (Exception e) { Log.Write("after session: " + e.Message); }
     }
 
+    // (0.15.0) a session still being played: its numbers so far, every five minutes. The same "sid" each time, so callouts.io keeps the newest.
+    public static void SoFar(GameDef g, JsonObject session) { try { Send(g, new JsonObject(), null, JoinOf(g), session); } catch (Exception e) { Log.Write("report: " + e.Message); } }
+
     static JsonObject PcOf(JsonObject pc) => new() { ["gpus"] = pc["gpus"]?.DeepClone(), ["cpu"] = pc["cpu"]?.DeepClone(), ["threads"] = pc["threads"]?.DeepClone(), ["ramGB"] = pc["ramGB"]?.DeepClone(), ["windows"] = pc["windows"]?.DeepClone(), ["gpuScheduling"] = pc["gpuScheduling"]?.DeepClone(), ["ssd"] = pc["drive"]?["ssd"]?.DeepClone(), ["freeGB"] = pc["drive"]?["freeGB"]?.DeepClone() };
 
     // the report (the same fields as the site's, server.mjs diag), unless the player turned reports off
     static readonly Regex NotGame = new(@"^_CommonRedist/|^[^/]+/Saved/|(^|/)steam_autocloud\.vdf$", RegexOptions.IgnoreCase);
     static void Send(GameDef g, JsonObject st, string? log, JsonObject? join = null, JsonObject? session = null)
     {
-        if (!Settings.SendReports) return;
+        if (!Settings.SendReports) return; session = session?.DeepClone() as JsonObject; session?.Remove("track");      // (the rows stay on the PC)
         try
         {
             var crashes = new JsonArray();
             foreach (var c in Check.Crashes(g))
                 crashes.Add((JsonNode)new JsonObject { ["at"] = c!["at"]?.DeepClone(), ["error"] = c["error"]?.DeepClone(), ["kind"] = c["kind"]?.DeepClone(), ["modules"] = new JsonArray(((c["modules"] as JsonArray) ?? new()).Where(m => m?["windows"]?.GetValue<bool>() != true).Select(m => (JsonNode?)JsonValue.Create(m!["name"]!.GetValue<string>())).ToArray()), ["known"] = new JsonArray(KnownIn(c["error"]?.GetValue<string>() ?? "").Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
-            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session?.DeepClone() };
+            var rep = new JsonObject { ["game"] = g.Id, ["anon"] = Settings.ReportId, ["helper"] = App.Version, ["crashes"] = crashes, ["join"] = join, ["session"] = session };
             if (st["result"] is JsonObject r && r["error"] == null && r["found"]?.GetValue<bool>() != false)
             {
                 rep["build"] = r["build"]?.DeepClone();
