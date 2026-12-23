@@ -28,13 +28,14 @@ public static class Updater
 
     public static void Start()
     {
-        if (App.IsInstalledCopy) { CleanOld(); _ = Task.Delay(TimeSpan.FromMinutes(1)).ContinueWith(_ => CleanOld()); }
+        if (App.IsInstalledCopy) { CleanOld(); _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => CleanOld()); }      // (before the first look for an update, a minute after starting)
         if (App.UpdateRepo.Length == 0 || !App.IsInstalledCopy) return;
         timer = new System.Threading.Timer(_ => { if (Settings.AutoUpdate) _ = Check(false); }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(6));
     }
 
     // the programs earlier updates put aside: one that is still running cannot be deleted, so each has its own name and is tried again later
-    public static void CleanOld(string? folder = null) { try { foreach (var f in Directory.GetFiles(folder ?? App.InstallDir, "CalloutsHelper.old*.exe")) try { File.Delete(f); } catch { } } catch { } }
+    // (and the new programs that put themselves in place: see Apply)
+    public static void CleanOld(string? folder = null) { foreach (var n in new[] { "CalloutsHelper.old*.exe", "CalloutsHelper.new*.exe" }) try { foreach (var f in Directory.GetFiles(folder ?? App.InstallDir, n)) try { File.Delete(f); } catch { } } catch { } }
 
     public static bool Verify(byte[] manifest, string sigB64)
     {
@@ -86,17 +87,22 @@ public static class Updater
 
     static string? InstalledVersion() { try { return FileVersionInfo.GetVersionInfo(App.InstalledExe) is { FileMajorPart: var a, FileMinorPart: var b, FileBuildPart: var c } ? $"{a}.{b}.{c}" : null; } catch { return null; } }
 
+    // The new program puts itself in place (Install.FromUpdate): it is written beside this one and started, and this one closes.
+    // This one must not rename itself while it runs: the program is one file that holds all its parts, each read from that file, by
+    // its name, when first needed. Until 0.15.0 an update renamed the running program and then needed another part: "FileNotFoundException,
+    // code 0x80070002", with the new version already on the disk but not started (the owner, 23 December 2026).
     static void Apply(byte[] exe, string ver)
     {
-        Swap(App.InstallDir, exe);
-        Install.WriteUninstallEntry(ver);
-        Log.Write($"updated to {ver}");
-        HandOver();
+        CleanOld(); var neu = Path.Combine(App.InstallDir, $"CalloutsHelper.new-{DateTime.UtcNow.Ticks:x}.exe");
+        File.WriteAllBytes(neu, exe);
+        Log.Write($"update: {ver} is here; it puts itself in place");
+        HandOver(neu, "--apply-update");
     }
     // starts the program on the disk and ends this one, whatever happens: if closing hangs, it is ended after 10 seconds
-    static void HandOver()
+    static void HandOver(string? program = null, string how = "--after-update")
     {
-        Process.Start(new ProcessStartInfo(App.InstalledExe, "--after-update") { UseShellExecute = false })?.Dispose();
+        // (an antivirus may still be reading a program just written: tried again for up to 20 seconds)
+        for (var i = 0; ; i++) try { Process.Start(new ProcessStartInfo(program ?? App.InstalledExe, how) { UseShellExecute = false })?.Dispose(); break; } catch (System.ComponentModel.Win32Exception) when (i < 40) { Thread.Sleep(500); }
         new Thread(() => { Thread.Sleep(10000); Environment.Exit(0); }) { IsBackground = true }.Start();
         Program.ReleaseAndQuit();
     }
@@ -109,7 +115,6 @@ public static class Updater
     {
         CleanOld(dir); var tag = DateTime.UtcNow.Ticks.ToString("x");
         var cur = Path.Combine(dir, "CalloutsHelper.exe"); var neu = Path.Combine(dir, $"CalloutsHelper.new-{tag}.exe"); var old = Path.Combine(dir, $"CalloutsHelper.old-{tag}.exe");
-        try { foreach (var f in Directory.GetFiles(dir, "CalloutsHelper.new*.exe")) try { File.Delete(f); } catch { } } catch { }      // (an update that was cut off)
         File.WriteAllBytes(neu, exe);
         // (an antivirus reads a program just written before letting go of it: the renames are tried again for up to 20 seconds)
         static void Retry(Action a) { for (var i = 0; ; i++) { try { a(); return; } catch (IOException) when (i < 40) { Thread.Sleep(500); } catch (UnauthorizedAccessException) when (i < 40) { Thread.Sleep(500); } } }

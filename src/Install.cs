@@ -31,6 +31,24 @@ public static class Install
         catch (Exception e) { Log.Write("install: " + e.Message); Ui.Tell("Callouts Helper could not be installed: " + e.Message, true); return false; }
     }
 
+    // An update: this is the new program, started by the old one from a file of its own beside it. It closes the old one, puts itself in
+    // its place and starts from there. If that fails, whatever is installed (the old one: Swap puts it back) is started again.
+    public static void FromUpdate()
+    {
+        try
+        {
+            Program.StopOther(); EndLeftovers();
+            Updater.Swap(App.InstallDir, File.ReadAllBytes(App.Exe));
+            WriteUninstallEntry(App.Version); Log.Write($"updated to {App.Version}");
+            Process.Start(new ProcessStartInfo(App.InstalledExe, "--after-update") { UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Write("update: " + e);
+            try { if (File.Exists(App.InstalledExe)) Process.Start(new ProcessStartInfo(App.InstalledExe, "--background") { UseShellExecute = false })?.Dispose(); } catch (Exception x) { Log.Write("update: " + x.Message); }
+        }
+    }
+
     // Copies of the helper that run from its own folder and did not close when asked: ended. Only its own program, by its place on the disk.
     public static bool EndLeftovers()
     {

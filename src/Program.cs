@@ -4,6 +4,7 @@
 //   (nothing)           from the Downloads folder: installs, with no windows; installed: starts by the clock (already running: opens callouts.io)
 //   --background        started with Windows (no messages unless something needs the player)
 //   --installed         right after installing
+//   --apply-update      an update, just downloaded: puts itself in place of the installed one (Install.FromUpdate)
 //   --after-update      right after an update installed itself
 //   --uninstall         from Windows' Apps list
 //   callouts://...      a link on callouts.io (starts it if it is not running; nothing else)
@@ -28,6 +29,7 @@ public static class Program
             if (a == "--link-test" && args.Length > 1) { Console.WriteLine(Link.Meter.Test(args[1])); return 0; }      // (what a run of ping answers is read as, for tests)
             if (a == "--summarize-capture" && args.Length > 1) { Console.WriteLine(Net.Summarize(args[1], DateTime.UtcNow).ToJsonString()); return 0; }      // (a recording's summary, for tests)
 
+            if (a == "--apply-update" && !App.IsInstalledCopy) { Install.FromUpdate(); return 0; }
             if (!App.IsInstalledCopy && Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PORTABLE") != "1")
             {
                 Install.FromDownload(); return 0;
