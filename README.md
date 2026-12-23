@@ -71,6 +71,7 @@ Browsers block web pages from writing in `%LOCALAPPDATA%`, where Bodycam keeps i
   - the version is newer than the installed one.
 
   So even someone who got into this repository couldn't push a program of their own, or an older one.
+- **How it installs (0.15.1).** The new program is written beside the running one and started; it closes the old one, puts itself in its place and starts from there. The running program never renames itself: it is one file that loads its parts by name when first needed, so versions up to 0.15.0 could fail after the rename with `FileNotFoundException, code 0x80070002`, the new version on the disk but not started. If the new program cannot be put in place, the installed one is started again.
 - **Turning it off.** Automatic updates can be turned off in the tray menu.
 
 ## Releases
