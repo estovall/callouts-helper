@@ -20,6 +20,7 @@ header { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0
 .crumb { padding-left: 12px; border-left: 1px solid var(--rule-strong); font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 .pill { margin-left: auto; display: flex; align-items: center; gap: 6px; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; cursor: default; }
 .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); } .pill.on { color: var(--paper); } .pill.on i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+#fixbar { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--rule); flex: none; } #fixbar button { min-height: 30px; gap: 6px; } #fixbar b { font-weight: 650; } .fixing main, .fixing footer { display: none; }
 main { flex: 1; overflow-y: auto; padding: 14px 14px 6px; }
 .ver { font: 500 11px/1 var(--mono); color: var(--faint); letter-spacing: .06em; margin: 0 2px 12px; text-transform: uppercase; }
 .game { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); padding: 14px 16px; margin-bottom: 12px; }
@@ -28,6 +29,7 @@ main { flex: 1; overflow-y: auto; padding: 14px 14px 6px; }
 .row { display: flex; align-items: center; gap: 11px; padding: 10px 0; border-top: 1px solid var(--rule); } .gh + .row { border-top: 0; }
 .row i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); display: grid; place-items: center; font: 700 11px/1 var(--text); font-style: normal; }
 .row.ok i { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); } .row.wait i { background: var(--surface-2); color: var(--dim); }
+.row.long { flex-wrap: wrap; align-items: flex-start; } .row.long div { flex: 1 0 calc(100% - 31px); } .row.long > button { margin-inline-start: 31px; max-width: none; }
 .row div { flex: 1; min-width: 0; } .row > button { white-space: normal; max-width: 42%; min-height: 32px; padding: 6px 10px; line-height: 1.2; text-align: center; } .row b { font-weight: 600; } .row small { display: block; color: var(--dim); font-size: 12.5px; line-height: 1.4; margin-top: 1px; }
 button { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 .85rem; border-radius: var(--r-sm); border: 1px solid var(--rule-strong); background: transparent; color: var(--paper);
   font: 600 13px/1 var(--text); cursor: pointer; white-space: nowrap; transition: filter .15s, border-color .15s, background-color .15s; }
@@ -77,7 +79,7 @@ const KNOWN = { handshake: "The anti-cheat check did not finish in time", notaut
 let S = null, said = null, busy = "";
 const ago = (t) => { if (!t) return ""; const s = (Date.now() - Date.parse(t)) / 1000; return s < 60 ? T("just now") : s < 3600 ? T("{n} min ago", { n: Math.round(s / 60) }) : s < 86400 ? T("{n} h ago", { n: Math.round(s / 3600) }) : T("{n} d ago", { n: Math.round(s / 86400) }); };
 const send = (o) => W && W.postMessage(o);
-function row(ok, title, sub, act) { return `<div class="row${ok === true ? " ok" : ok === null ? " wait" : ""}"><i>${ok === true ? "✓" : ok === null ? "?" : "!"}</i><div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>${act || ""}</div>`; }
+function row(ok, title, sub, act) { return `<div class="row${(sub || "").length > 70 && act ? " long" : ""}${ok === true ? " ok" : ok === null ? " wait" : ""}"><i>${ok === true ? "✓" : ok === null ? "?" : "!"}</i><div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>${act || ""}</div>`; }
 const btn = (cmd, game, label, red, extra) => `<button data-cmd="${cmd}" data-game="${esc(game)}"${red ? ' class="red"' : ""}${busy ? " disabled" : ""}${extra || ""}>${esc(label)}</button>`;
 // did the change callouts.io put in help? The same rules and words as the site's sessions.js, verdict: only what was measured
 const GFX = new Set(["gpucrash", "hang", "device", "vram", "ram", "framegen", "resize", "assert", "access"]);
@@ -94,6 +96,10 @@ function verdict(g) {
 }
 function game(g) {
   const rows = [];
+  // (0.16.0) what the look after the last session found: its words come from callouts.io, in this language already
+  if (g.advice) rows.push(row(g.advice.kind === "better", g.advice.say, "", btn("fix", g.id, T(g.advice.kind === "better" ? "See" : "See and fix"), g.advice.kind !== "better")));
+  if (g.kicked && !g.netlog) rows.push(row(false, T("You lost the connection to a match"), T("The game can write down each step of connecting, to show why. It adds lines to its settings file; you can turn it off here."), btn("netlog", g.id, T("Log it next time"))));
+  if (g.netlog) rows.push(row(null, T("The game logs its connection in detail"), T("Turn it off when you no longer need it."), btn("netlog", g.id, T("Turn it off"), false, ' data-on="0"')));
   if (g.eacOk === false) rows.push(row(false, T("The anti-cheat is not set up"), T("Repairing reinstalls it; Windows asks once."), btn("eac", g.id, T("Repair"), true)));
   if (g.fwBlock > 0) rows.push(row(false, T("Windows Firewall blocks it"), T("Others cannot join a match you host."), btn("firewall", g.id, T("Fix"), true)));
   if (g.risky > 0) rows.push(row(false, g.risky === 1 ? T("1 file in its folder loads into the game") : T("{n} files in its folder load into the game", { n: g.risky }), T("Mods, ReShade or \"FPS boost\" files."), `<button data-open="/me/#game=${esc(g.id)}">${esc(T("See"))}</button>`));
@@ -109,7 +115,7 @@ function game(g) {
   const sub = g.checking ? `<span><i class="spin"></i> ${esc(T("Checking"))}</span>` : g.running ? `<span>${esc(T("Running"))}</span>` : g.at ? `<span>${esc(T("Checked {when}", { when: ago(g.at) }))}</span>` : "";
   return `<section class="game"><div class="gh"><b>${esc(g.name)}</b>${sub}</div>${live(g)}${rows.join("")}${last}
     ${said && said.game === g.id ? `<p class="say${said.bad ? " bad" : ""}">${esc(T(said.say))}</p>` : ""}
-    <div class="acts">${btn("check", g.id, T("Check now"), false, g.checking ? " disabled" : "")}${g.running ? "" : btn("launch", g.id, T("Start {name}", { name: g.name }))}${btn("caches", g.id, T("Empty shader caches"))}${g.settings ? `<button data-open="/me/#settings">${esc(T("Settings"))}</button>` : ""}</div></section>`;
+    <div class="acts">${g.tune ? btn("fix", g.id, T("Recommended settings")) : ""}${btn("check", g.id, T("Check now"), false, g.checking ? " disabled" : "")}${g.running ? "" : btn("launch", g.id, T("Start {name}", { name: g.name }))}${btn("caches", g.id, T("Empty shader caches"))}${g.settings && !g.tune ? `<button data-open="/me/#settings">${esc(T("Settings"))}</button>` : ""}</div></section>`;
 }
 // (0.15.0) while the game runs: the numbers of the last few seconds; and what the player's own connection did in the last session
 function live(g) {
@@ -128,13 +134,15 @@ function drawAsk() {
 }
 function draw() {
   if (!S) return; drawAsk();
+  // (the page of recommendations is shown below: only the title and the way back are drawn here)
+  document.body.classList.toggle("fixing", !!S.view); let fb = $("#fixbar"); if (S.view) { if (!fb) { $("main").insertAdjacentHTML("beforebegin", '<div id="fixbar"></div>'); fb = $("#fixbar"); } const h = `<button data-cmd="back"><span aria-hidden="true">${document.documentElement.dir === "rtl" ? "›" : "‹"}</span> ${esc(T("Back"))}</button><b>${esc(S.view.name)}</b>`; if (fb.dataset.h !== h) { fb.dataset.h = h; fb.innerHTML = h; } } else if (fb) fb.remove();
   const p = $("#pill"); p.className = "pill" + (S.connected ? " on" : ""); p.querySelector("span").textContent = S.connected ? T("callouts.io open") : T("Running"); p.title = S.connected ? T("A callouts.io page is talking to the helper") : T("The helper is running. Open callouts.io for your profile and game settings.");
   const f = document.querySelectorAll("footer button"); f[0].textContent = T("My profile"); f[1].textContent = T("Game settings"); f[2].textContent = T("Quit"); f[2].title = T("Quit Callouts Helper");
   const ev = (S.events || []).slice(-3).reverse();
   const top = (S.notices || []).map((n) => `<div class="note${n.bad ? " bad" : ""}"><span>${esc(T(n.text))}</span><button data-dismiss="${n.id}" aria-label="${esc(T("Close"))}">×</button></div>`).join("")
     + (S.welcome ? `<section class="welcome"><h2>${esc(T("Welcome to Callouts Helper"))}</h2><p>${esc(T("It runs here by the clock."))} <b>${esc(T("Click its icon any time to open this panel."))}</b> ${esc(T("It may be under the arrow there. Right click it for its menu."))}</p>
       <p>${S.games.length ? esc(T("It found: {games}.", { games: S.games.map((g) => g.name).join(", ") })) + " " + esc(T("Check now below looks each one over.")) : esc(T("It found no game it knows on this PC yet."))} ${esc(T("Open callouts.io and it connects by itself."))}</p>
-      <div class="acts"><button class="red" data-cmd="welcomed">${esc(T("Got it"))}</button><button data-open="/helper/">${esc(T("How it works"))}</button></div></section>` : "")
+      ${S.fps.state === "off" && S.games.some((g) => g.settings) ? `<p><b>${esc(T("Turn on real frame rates"))}</b><br>${esc(T("Then it can tell you after a match when the game ran badly, and which settings fix it."))}${S.fps.free ? "" : " " + esc(T("Windows asks once: it adds you to its Performance Log Users group."))}</p><div class="acts"><button class="red" data-cmd="startfps">${esc(T("Turn it on"))}</button><button data-cmd="welcomed">${esc(T("Not now"))}</button>` : `<div class="acts"><button class="red" data-cmd="welcomed">${esc(T("Got it"))}</button>`}<button data-open="/helper/">${esc(T("How it works"))}</button></div></section>` : "")
     + (S.fps.state === "off" && !S.fpsAsked && !S.welcome && S.games.some((g) => g.settings) ? `<section class="welcome"><h2>${esc(T("See your real frame rates"))}</h2><p>${esc(T("Live while you play, and for each match after it."))}${S.fps.free ? "" : " " + esc(T("Windows asks once: it adds you to its Performance Log Users group."))}</p><div class="acts"><button class="red" data-setfps>${esc(T("Turn it on"))}</button><button data-cmd="fpslater">${esc(T("Not now"))}</button></div></section>` : "")
     + (S.updated ? `<div class="upd"><span>${esc(T("Updated to {v}.", { v: S.updated }))}</span><button data-open="/helper/#changes">${esc(T("What changed"))}</button><button data-cmd="seen" aria-label="${esc(T("Close"))}">×</button></div>` : "");
   $("#main").innerHTML = top + `<p class="ver">${esc(T("Version {v}", { v: S.version }))}</p>` + (S.games.length ? S.games.map(game).join("") : `<p class="empty">${esc(T("No game Callouts Helper knows was found on this PC."))}</p>`)
@@ -157,8 +165,9 @@ document.addEventListener("click", (e) => {
   const dm = e.target.closest("[data-dismiss]"); if (dm) { send({ cmd: "dismiss", id: Number(dm.dataset.dismiss) }); dm.parentElement.remove(); return; }
   if (e.target.closest("[data-setfps]")) { send({ cmd: "fpslater" }); send({ cmd: "set", key: "fps", on: true }); return; }
   const b = e.target.closest("button[data-cmd]"); if (!b) return;
-  const cmd = b.dataset.cmd; if (cmd !== "quit" && cmd !== "update" && cmd !== "check" && cmd !== "welcomed" && cmd !== "seen" && cmd !== "fpslater") { busy = cmd; draw(); }
-  said = b.dataset.game && cmd !== "check" ? { game: b.dataset.game, say: T("Working…"), pending: cmd } : null; draw(); send({ cmd, game: b.dataset.game || "" });
+  const cmd = b.dataset.cmd; if (cmd !== "quit" && cmd !== "update" && cmd !== "check" && cmd !== "welcomed" && cmd !== "seen" && cmd !== "fpslater" && cmd !== "fix" && cmd !== "back" && cmd !== "startfps") { busy = cmd; draw(); }
+  if (cmd === "netlog" && b.dataset.on === "0") { send({ cmd, game: b.dataset.game, on: false }); return; }
+  said = b.dataset.game && cmd !== "check" && cmd !== "fix" ? { game: b.dataset.game, say: T("Working…"), pending: cmd } : null; draw(); send({ cmd, game: b.dataset.game || "" });
 });
 document.addEventListener("change", (e) => { const t = e.target; if (t.dataset.set) send({ cmd: "set", key: t.dataset.set, on: t.checked }); });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const a = document.getElementById("ask"); if (a) { a.querySelector("[data-answer='0']").click(); return; } send({ cmd: "hide" }); });

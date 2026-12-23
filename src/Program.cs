@@ -25,6 +25,7 @@ public static class Program
             // (for the release script: is a signed release in this folder one that this helper would install? 0: yes)
             if (a == "--verify-release" && args.Length > 1) return Updater.VerifyFolder(args[1]) ? 0 : 2;
             if (a == "--swap-test" && args.Length > 2) { Updater.Swap(args[1], File.ReadAllBytes(args[2])); Console.WriteLine("swapped"); return 0; }      // (an update's file step, in a folder of its own, for tests)
+            if (a == "--print-lang") { Console.WriteLine($"{Panel.Lang} / {System.Globalization.CultureInfo.CurrentUICulture.Name}"); return 0; }      // (the language the panel is in, for tests)
             if (a == "--print-tip") { Console.WriteLine(Ui.Tip()); return 0; }      // (the tray icon's hover text, for tests)
             if (a == "--link-test" && args.Length > 1) { Console.WriteLine(Link.Meter.Test(args[1])); return 0; }      // (what a run of ping answers is read as, for tests)
             if (a == "--summarize-capture" && args.Length > 1) { Console.WriteLine(Net.Summarize(args[1], DateTime.UtcNow).ToJsonString()); return 0; }      // (a recording's summary, for tests)

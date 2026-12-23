@@ -18,12 +18,20 @@ public static class Panel
     const uint WM_ACTIVATE = 0x0006, WM_SIZE = 0x0005, WM_DPICHANGED = 0x02E0;
 
     // the main thread's own SynchronizationContext, so WebView2's awaits come back to the thread that owns it (the helper has a plain message loop)
-    sealed class UiSync : SynchronizationContext { public override void Post(SendOrPostCallback d, object? s) => Ui.Post(() => d(s)); public override void Send(SendOrPostCallback d, object? s) => d(s); }
+    sealed class UiSync : SynchronizationContext { public override void Post(SendOrPostCallback d, object? s) => Ui.Post(() => { SetSynchronizationContext(this); d(s); }); public override void Send(SendOrPostCallback d, object? s) => d(s); }
 
     // (a click on the icon while the panel is open first takes the focus from it, which hides it: that click must not open it again)
     static long hidAt;
     public static void Toggle() { if (wnd != IntPtr.Zero && IsWindowVisible(wnd)) Hide(); else if (Environment.TickCount64 - hidAt > 400) Show(); }
-    public static void Hide() { if (wnd != IntPtr.Zero) ShowWindow(wnd, 0); }
+    public static void Hide() { if (wnd != IntPtr.Zero) ShowWindow(wnd, 0); Advice.Hidden(); }
+    public static bool Visible => wnd != IntPtr.Zero && IsWindowVisible(wnd);
+    // for the page of recommendations beside this one (Advice.cs): the same window and the same page engine. Main thread only.
+    static Task<CoreWebView2Environment>? env;
+    public static Task<CoreWebView2Environment> Env() { Sync(); return env is { IsFaulted: false } ? env : env = CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "panel")); }
+    public static IntPtr Window() { if (wnd == IntPtr.Zero) Create(); return wnd; }
+    public static void Refit() => Fit();
+    // (set once as the message loop starts, Ui.Run: every await on the main thread then comes back to it)
+    public static void Sync() { if (SynchronizationContext.Current is not UiSync) SynchronizationContext.SetSynchronizationContext(new UiSync()); }
 
     // ---- messages and questions in the panel (0.11.0: Ui.Tell and Ui.Ask come here instead of Windows' message boxes)
     public static bool Failed;                                         // (no WebView2 on this PC: Windows' boxes, as before)
@@ -58,14 +66,13 @@ public static class Panel
     {
         try
         {
-            if (SynchronizationContext.Current is not UiSync) SynchronizationContext.SetSynchronizationContext(new UiSync());
+            Sync();
             if (wnd == IntPtr.Zero) Create();
             Place(); ShowWindow(wnd, 5); SetForegroundWindow(wnd); openedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (ctl == null && !starting)
             {
                 starting = true;
-                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "panel"));
-                ctl = await env.CreateCoreWebView2ControllerAsync(wnd);
+                ctl = await (await Env()).CreateCoreWebView2ControllerAsync(wnd);
                 ctl.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 10, 9, 8);
                 wv = ctl.CoreWebView2;
                 var s = wv.Settings; s.AreDevToolsEnabled = false; s.AreDefaultContextMenusEnabled = false; s.IsStatusBarEnabled = false; s.IsZoomControlEnabled = false; s.AreBrowserAcceleratorKeysEnabled = false;
@@ -119,11 +126,17 @@ public static class Panel
         if (Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PANEL_SHOT") is { Length: > 0 }) Log.Write($"panel placed at {wa.Right - w - m},{wa.Bottom - h - m} size {w}x{h}, work area {wa.Right}x{wa.Bottom}");
         Fit();
     }
-    static void Fit() { if (ctl == null || wnd == IntPtr.Zero) return; GetClientRect(wnd, out var r); ctl.Bounds = new System.Drawing.Rectangle(0, 0, r.Right - r.Left, r.Bottom - r.Top); }
+    // (the page of recommendations, when shown, takes the panel below the title and its Back button: 98 of the page's pixels)
+    static void Fit()
+    {
+        if (wnd == IntPtr.Zero) return; GetClientRect(wnd, out var r); int w = r.Right - r.Left, h = r.Bottom - r.Top, top = (int)(98 * Math.Max(96, GetDpiForWindow(wnd)) / 96.0);
+        if (ctl != null) ctl.Bounds = new System.Drawing.Rectangle(0, 0, w, Advice.Shown != null ? Math.Min(h, top) : h);
+        Advice.Fit(new System.Drawing.Rectangle(0, top, w, Math.Max(0, h - top)));
+    }
 
     static IntPtr Proc(IntPtr h, uint msg, IntPtr wp, IntPtr lp)
     {
-        if (msg == WM_ACTIVATE && (wp.ToInt64() & 0xFFFF) == 0) { if (IsWindowVisible(h)) hidAt = Environment.TickCount64; ShowWindow(h, 0); return IntPtr.Zero; }      // (it lost the focus: it hides, like the clock's own panels)
+        if (msg == WM_ACTIVATE && (wp.ToInt64() & 0xFFFF) == 0) { if (IsWindowVisible(h)) hidAt = Environment.TickCount64; ShowWindow(h, 0); Advice.Hidden(); return IntPtr.Zero; }      // (it lost the focus: it hides, like the clock's own panels)
         if (msg == WM_SIZE || msg == WM_DPICHANGED) { Fit(); }
         if (msg == WM_CLOSE) { ShowWindow(h, 0); return IntPtr.Zero; }
         return DefWindowProcW(h, msg, wp, lp);
@@ -133,6 +146,16 @@ public static class Panel
     // (always on the main thread, which owns the page: an await in Message can come back on another thread)
     static void Send(JsonObject o) { var json = o.ToJsonString(); Ui.Post(() => { try { wv?.PostWebMessageAsJson(json); } catch (Exception e) { Log.Write("panel: " + e.Message); } }); }
     public static void Push() { if (wv != null && wnd != IntPtr.Zero && IsWindowVisible(wnd)) Send(new JsonObject { ["state"] = State() }); }      // (State reads the helper's own data: any thread)
+
+    // the language of this Windows user (asked of Windows: the program itself carries no languages), and the panel's words in it
+    public static readonly string Lang = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_LANG") is { Length: > 0 } tl ? tl : UserLang();      // (the env value: testing only)
+    static string UserLang() { var b = new char[256]; uint n = 0, len = 256; return GetUserPreferredUILanguages(8 /* MUI_LANGUAGE_NAME */, out n, b, ref len) && n > 0 ? new string(b, 0, Math.Max(0, Array.IndexOf(b, '\0'))) : "en"; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserPreferredUILanguages(uint flags, out uint n, [Out] char[] buf, ref uint len);
+    static JsonObject? words;
+    public static string L(string s)
+    {
+        try { if (words == null) { using var ds = Assembly.GetExecutingAssembly().GetManifestResourceStream("CalloutsHelper.Panel.i18n.json"); words = (ds == null ? null : JsonNode.Parse(ds)?[Lang.Split('-')[0].ToLowerInvariant()]) as JsonObject ?? new JsonObject(); } return words[s]?.GetValue<string>() ?? s; } catch { return s; }
+    }
 
     static JsonObject State()
     {
@@ -152,6 +175,9 @@ public static class Panel
                 o["fwBlock"] = r["firewall"]?["block"]?.GetValue<int>() ?? 0;
                 o["beside"] = new JsonArray(((r["beside"] as JsonArray) ?? new()).Where(b => b?["kind"]?.GetValue<string>() is "refused" or "vpn").Select(b => b!.DeepClone()).ToArray());
             }
+            // (0.16.0) what the last look at the settings and sessions found; and after a kick or a failed join, the game's detailed network log
+            o["tune"] = Advice.Has(g); if (Advice.Of(g) is { } ad) o["advice"] = ad;
+            if (g.File("Engine.ini") != null) { o["netlog"] = Net.LogOn(g); o["kicked"] = Sessions.List(g).LastOrDefault()?["known"] is JsonArray kn && kn.Any(k => k?.GetValue<string>() is "handshake" or "notauth" or "token" or "register" or "dropped" or "timeout"); }
             o["wrongCard"] = Sessions.WrongCard(g); if (Store.IsRunning(g)) o["live"] = Sessions.Live(g);
             if (Sessions.Last(g) is { } ls) o["last"] = new JsonObject { ["at"] = ls["at"]?.DeepClone(), ["mins"] = ls["mins"]?.DeepClone(), ["crashed"] = ls["crashed"]?.DeepClone(), ["perf"] = ls["perf"]?.DeepClone(), ["net"] = ls["net"]?.DeepClone() };      // (0.12.0: how the last session ran)
             if (Sessions.Mark(g) is { } mk) { o["mark"] = mk["at"]?.DeepClone(); o["ran"] = new JsonArray(Sessions.List(g).Select(x => (JsonNode?)new JsonObject { ["at"] = x!["at"]?.DeepClone(), ["mins"] = x["mins"]?.DeepClone(), ["crashed"] = x["crashed"]?.DeepClone(), ["known"] = x["known"]?.DeepClone(), ["perf"] = x["perf"] != null, ["fps"] = x["perf"]?["fps"]?.DeepClone() }).ToArray()); }      // (0.14.0: did the change callouts.io put in help? The panel says it: Panel.html, verdict)
@@ -163,7 +189,7 @@ public static class Panel
             ["version"] = App.Version, ["connected"] = DateTime.UtcNow - Server.LastSeen < TimeSpan.FromMinutes(2), ["games"] = games, ["events"] = Auto.Events(0),
             ["fps"] = Frames.State(), ["fpsAsked"] = Settings.Str("fpsAsked") == "1", ["watchNet"] = Link.On, ["sendReports"] = Settings.SendReports, ["startWithWindows"] = Settings.StartWithWindows, ["autoUpdate"] = Settings.AutoUpdate, ["installed"] = App.IsInstalledCopy,
             ["welcome"] = Settings.Str("welcomed") != "1", ["updated"] = Settings.Str("seenVersion") is { Length: > 0 } sv && sv != App.Version ? App.Version : null,
-            ["lang"] = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_LANG") is { Length: > 0 } tl ? tl : System.Globalization.CultureInfo.CurrentUICulture.Name,      // (the env value: testing only)
+            ["lang"] = Lang, ["view"] = Advice.Shown is { } vg ? new JsonObject { ["game"] = vg.Id, ["name"] = vg.Name } : null,
         };
         lock (Gate)
         {
@@ -209,6 +235,9 @@ public static class Panel
             case "firewall": if (g != null) { var (c, s) = await Pc.FixFirewall(g); Say(c, s); Check.Start(g, false); } break;
             case "gpu": if (g != null) { var (c, s) = Sessions.PreferCard(g); Say(c, c == 200 ? "Done. Windows runs it on the fast card from its next start." : s); } break;
             case "caches": if (g != null) { var (c, s) = Check.ClearCaches(g); Say(c, s); } break;
+            case "fix": if (g != null) Advice.Open(g); return;
+            case "back": Advice.Back(); break;
+            case "netlog": if (g != null) { var (c, s) = Net.SetLog(g, m["on"]?.GetValue<bool>() != false); Say(c, s); } break;
             case "launch": if (g != null) { if (!Store.IsRunning(g)) Play.Launch(g); Say(200, $"Starting {g.Name} through Steam."); } break;
             case "open": { var u = m["url"]?.GetValue<string>() ?? ""; if (u.StartsWith("https://callouts.io/")) { Ui.Open(u); Hide(); } break; }
             case "set":
@@ -223,6 +252,7 @@ public static class Panel
             case "answer": { var id = m["id"]?.GetValue<long>() ?? 0; TaskCompletionSource<bool>? t = null; lock (Gate) if (asks.TryGetValue(id, out var q)) t = q.tcs; t?.TrySetResult(m["yes"]?.GetValue<bool>() == true); break; }
             case "dismiss": { var id = m["id"]?.GetValue<long>() ?? 0; lock (Gate) notices.RemoveAll(n => n["id"]!.GetValue<long>() == id); break; }
             case "fpslater": Settings.SetStr("fpsAsked", "1"); break;
+            case "startfps": { Settings.SetStr("welcomed", "1"); Settings.SetStr("fpsAsked", "1"); var (c, s) = await Frames.Set(true); Notice(s, c != 200); break; }      // (the welcome's button)
             case "welcomed": Settings.SetStr("welcomed", "1"); break;
             case "seen": Settings.SetStr("seenVersion", App.Version); break;
             case "hide": Hide(); return;

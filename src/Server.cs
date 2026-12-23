@@ -43,6 +43,7 @@ public static class Server
         public Dictionary<string, string> Query = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> Headers = new(StringComparer.OrdinalIgnoreCase);
         public byte[] Body = Array.Empty<byte>();
+        public bool Local;                                                // (asked by the helper's own panel, not over the network)
     }
 
     static async Task Serve(TcpClient c)
@@ -62,6 +63,27 @@ public static class Server
         catch (Exception e) { Log.Write("serve: " + e.Message); }
     }
 
+    static void Target(Req q, string target)
+    {
+        var qi = target.IndexOf('?');
+        q.Path = qi < 0 ? target : target[..qi];
+        if (qi >= 0)
+            foreach (var kv in target[(qi + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var e = kv.IndexOf('='); var k = Uri.UnescapeDataString(e < 0 ? kv : kv[..e]); var v = e < 0 ? "" : Uri.UnescapeDataString(kv[(e + 1)..].Replace('+', ' '));
+                q.Query[k] = v;
+            }
+    }
+
+    // The same questions, asked from inside the helper by the callouts.io page its panel shows (Advice.cs): no port, no key.
+    public static async Task<(int status, string sha, byte[] body)> Local(string method, string target, byte[] body)
+    {
+        var q = new Req { Method = method.ToUpperInvariant(), Origin = App.Site, Body = body, Local = true }; Target(q, target); q.Headers["host"] = $"127.0.0.1:{Port}";
+        using var ms = new MemoryStream(); await Handle(q, ms); var all = ms.ToArray(); var end = all.AsSpan().IndexOf("\r\n\r\n"u8); if (end < 0) return (500, "", Array.Empty<byte>());
+        var head = Encoding.ASCII.GetString(all, 0, end).Split("\r\n");
+        return (int.Parse(head[0].Split(' ')[1]), head.FirstOrDefault(l => l.StartsWith("X-Sha256: "))?[10..] ?? "", all[(end + 4)..]);
+    }
+
     static async Task<Req?> ReadReq(NetworkStream s)
     {
         var head = new MemoryStream(); var last4 = 0;
@@ -76,14 +98,7 @@ public static class Server
         var lines = Encoding.ASCII.GetString(head.ToArray()).Split("\r\n");
         var first = lines[0].Split(' '); if (first.Length < 3) return null;
         var q = new Req { Method = first[0].ToUpperInvariant() };
-        var target = first[1]; var qi = target.IndexOf('?');
-        q.Path = qi < 0 ? target : target[..qi];
-        if (qi >= 0)
-            foreach (var kv in target[(qi + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var e = kv.IndexOf('='); var k = Uri.UnescapeDataString(e < 0 ? kv : kv[..e]); var v = e < 0 ? "" : Uri.UnescapeDataString(kv[(e + 1)..].Replace('+', ' '));
-                q.Query[k] = v;
-            }
+        Target(q, first[1]);
         foreach (var l in lines.Skip(1)) { var i = l.IndexOf(':'); if (i > 0) q.Headers[l[..i].Trim()] = l[(i + 1)..].Trim(); }
         q.Origin = q.Headers.TryGetValue("origin", out var o) ? o : "";
         if (q.Headers.TryGetValue("content-length", out var cl) && int.TryParse(cl, out var len) && len > 0)
@@ -98,7 +113,7 @@ public static class Server
     static bool OriginOk(string o) => o == App.Site || Settings.ExtraOrigins.Contains(o);
     static bool HostOk(Req q) => q.Headers.TryGetValue("host", out var h) && (h == $"127.0.0.1:{Port}" || h == $"localhost:{Port}");
 
-    static async Task Send(NetworkStream s, Req q, int code, byte[] body, string type, Dictionary<string, string>? extra = null)
+    static async Task Send(Stream s, Req q, int code, byte[] body, string type, Dictionary<string, string>? extra = null)
     {
         var sb = new StringBuilder();
         sb.Append($"HTTP/1.1 {code} {Reason(code)}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
@@ -117,18 +132,18 @@ public static class Server
         await s.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString())); if (body.Length > 0) await s.WriteAsync(body);
     }
     static string Reason(int c) => c switch { 200 => "OK", 202 => "Accepted", 204 => "No Content", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict", 423 => "Locked", 429 => "Too Many Requests", _ => "Error" };
-    static Task Json(NetworkStream s, Req q, int code, JsonNode o) => Send(s, q, code, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json; charset=utf-8");
-    static Task Err(NetworkStream s, Req q, int code, string msg, string? why = null) => Json(s, q, code, new JsonObject { ["error"] = msg, ["why"] = why });
+    static Task Json(Stream s, Req q, int code, JsonNode o) => Send(s, q, code, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json; charset=utf-8");
+    static Task Err(Stream s, Req q, int code, string msg, string? why = null) => Json(s, q, code, new JsonObject { ["error"] = msg, ["why"] = why });
 
-    static async Task Handle(Req q, NetworkStream s)
+    static async Task Handle(Req q, Stream s)
     {
         if (!HostOk(q)) { await Send(s, q, 403, Array.Empty<byte>(), "text/plain"); return; }
         if (!OriginOk(q.Origin)) { await Send(s, q, 403, Encoding.UTF8.GetBytes("Callouts Helper answers only callouts.io."), "text/plain; charset=utf-8"); return; }
         if (q.Method == "OPTIONS") { await Send(s, q, 204, Array.Empty<byte>(), "text/plain"); return; }
 
         var token = q.Headers.TryGetValue("x-callouts-token", out var t) ? t : null;
-        var paired = Settings.TokenOk(token);
-        if (paired) LastSeen = DateTime.UtcNow;                         // (for the tray icon's hover text: a callouts.io page is talking to the helper)
+        var paired = q.Local || Settings.TokenOk(token);
+        if (paired && !q.Local) LastSeen = DateTime.UtcNow;                         // (for the tray icon's hover text: a callouts.io page is talking to the helper)
 
         if (q.Path == "/v1/hello" && q.Method == "GET")
         {

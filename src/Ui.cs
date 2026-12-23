@@ -97,7 +97,7 @@ public static class Ui
     public static void Run()
     {
         var small = new IntPtr[1]; ExtractIconExW(App.Exe, 0, null, small, 1); icon = small[0]; alert = LoadAlert(); shown = icon;
-        MainThread = Environment.CurrentManagedThreadId; Running = true;
+        MainThread = Environment.CurrentManagedThreadId; Panel.Sync(); Running = true;
         var wc = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = GetModuleHandleW(null), lpszClassName = "CalloutsHelperTray" };
         RegisterClassExW(ref wc);
         hwnd = CreateWindowExW(0, "CalloutsHelperTray", App.Name, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
@@ -117,7 +117,7 @@ public static class Ui
             var ev = (uint)(lp.ToInt64() & 0xFFFF);
             if (ev == WM_RBUTTONUP) Menu();
             if (ev == WM_LBUTTONUP) Panel.Toggle();      // (0.10.0: a click on the icon opens the helper's own panel; right click, the menu)
-            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; Panel.Show(); }
+            if (ev == 0x405 /* NIN_BALLOONUSERCLICK */ && clickOpens is { } u) { clickOpens = null; if (u.StartsWith("fix:") && Games.Get(u[4..]) is { } fg) Advice.Open(fg); else Panel.Show(); }
             return IntPtr.Zero;
         }
         if (msg == WM_TIMER) { try { Refresh(); } catch (Exception e) { Log.Write("tip: " + e.Message); } return IntPtr.Zero; }

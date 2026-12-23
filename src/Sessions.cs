@@ -25,7 +25,7 @@ namespace CalloutsHelper;
 public static class Sessions
 {
     // CALLOUTS_HELPER_PERF_ANY: count samples also while the game is not in front, every second (only when building and testing the helper)
-    static readonly bool Any = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PERF_ANY") is { Length: > 0 };
+    public static readonly bool Any = Environment.GetEnvironmentVariable("CALLOUTS_HELPER_PERF_ANY") is { Length: > 0 };
     static readonly string FilePath = Path.Combine(App.DataDir, "sessions.json");
     static readonly object Gate = new();
     sealed class Run { public readonly string Sid = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant(); public DateTime From = DateTime.UtcNow, Sent = DateTime.UtcNow; public Meter? Meter; public Link.Meter? Link; public JsonObject? Now; public readonly JsonArray Track = new(); public System.Threading.Timer? Timer; public int Busy; }

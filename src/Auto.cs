@@ -118,6 +118,8 @@ public static class Auto
             // (0.12.0: and every session that was measured, so settings can be compared by graphics card: crashes need the good sessions beside them)
             var ses = Sessions.Finish(g, crashed, known);
             if (crashed || known.Count > 0 || join != null || ses != null) Send(g, Check.StateOf(g), log, join, ses ?? new JsonObject { ["ok"] = !crashed && known.Count == 0, ["crashed"] = crashed, ["known"] = new JsonArray(known.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) });
+            // (0.16.0: how it ran and which settings to change, when there is something new to say; after a crash's or an error's own note)
+            if (ses?["perf"] != null && ses["mins"]!.GetValue<double>() >= (Sessions.Any ? 0 : 8)) Advice.Look(g, crashed || known.Count > 0 ? 25 : 3);
         }
         catch (Exception e) { Log.Write("after session: " + e.Message); }
     }
